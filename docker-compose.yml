@@ -1,0 +1,19 @@
+services:
+  wikipick-bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /app/data
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      # Réglages, cookie et statistiques : conservés ici, même si tu reconstruis le bot.
+      - ./data:/app/data
+
+# Si les logs affichent « Boucle Telegram : ReadTimeout » ou « ConnectTimeout » alors que
+# le serveur a bien Internet (cas fréquent dans un conteneur LXC Proxmox), enlève le # devant
+# les 4 lignes ci-dessous, puis : docker compose down && docker compose up -d
+# networks:
+#   default:
+#     driver_opts:
+#       com.docker.network.driver.mtu: 1400
