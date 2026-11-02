@@ -1,0 +1,161 @@
+"""Client minimal de l'API JSON de wiki-pick.com (celle que le site utilise lui-même).
+
+Authentification : le cookie de session de TON compte, copié depuis ton navigateur.
+Le bot n'envoie jamais ton mot de passe et ne résout aucune vérification anti-robot.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+
+# Codes de rareté du site -> libellé. (L'interface affiche « EX » pour UR, « EP » pour SR, « I » pour PC.)
+RARITY = {
+    "M": "Mythique",
+    "L": "Légendaire",
+    "UR": "Exceptionnelle",
+    "SR": "Épique",
+    "R": "Rare",
+    "PC": "Inhabituelle",
+    "C": "Commune",
+}
+ORDER = ["M", "L", "UR", "SR", "R", "PC", "C"]
+ALIASES = {"EX": "UR", "EP": "SR", "I": "PC"}
+TOP = {"M", "L"}
+
+
+def norm_rarity(code: str) -> str | None:
+    code = code.strip().upper()
+    code = ALIASES.get(code, code)
+    return code if code in RARITY else None
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+class SessionExpired(ApiError):
+    pass
+
+
+def is_notable(card: dict[str, Any], rarities: frozenset[str]) -> bool:
+    return card.get("r") in rarities or bool(card.get("sh"))
+
+
+class WikiPick:
+    def __init__(self, base_url: str, cookie: str, user_agent: str):
+        self._http = httpx.AsyncClient(
+            base_url=base_url,
+            timeout=30,
+            follow_redirects=False,
+            headers={"User-Agent": user_agent, "Accept": "application/json"},
+        )
+        self.cookie = ""
+        self.set_cookie(cookie)
+
+    def set_cookie(self, cookie: str) -> None:
+        self.cookie = cookie.strip()
+        if self.cookie:
+            self._http.headers["Cookie"] = self.cookie
+        else:
+            self._http.headers.pop("Cookie", None)
+
+    async def aclose(self) -> None:
+        await self._http.aclose()
+
+    async def call(
+        self,
+        method: str,
+        path: str,
+        body: dict | None = None,
+        params: dict | None = None,
+    ) -> dict[str, Any]:
+        try:
+            r = await self._http.request(method, path, json=body, params=params)
+        except httpx.HTTPError as e:
+            raise ApiError(0, f"Réseau : {e.__class__.__name__}") from e
+        try:
+            data = r.json()
+        except ValueError:
+            data = {}
+        if not isinstance(data, dict):
+            data = {"_": data}
+        if r.status_code == 401:
+            raise SessionExpired(401, data.get("error") or "Session expirée")
+        if r.status_code >= 400:
+            raise ApiError(r.status_code, data.get("error") or f"Erreur {r.status_code}")
+        return data
+
+    # ---- compte -----------------------------------------------------------------
+    async def me(self) -> dict[str, Any]:
+        d = await self.call("GET", "/api/state")
+        me = d.get("me")
+        if not me:
+            raise SessionExpired(401, "Non connecté : cookie invalide ou expiré")
+        return me
+
+    # ---- paquets ----------------------------------------------------------------
+    async def open_pack(self) -> list[dict[str, Any]]:
+        d = await self.call("POST", "/api/open", {"sait": 1})
+        return d.get("cards") or []
+
+    async def reveal(self, ids: list[int]) -> None:
+        """Comme le site après avoir retourné une carte : permet son annonce dans le fil."""
+        if ids:
+            await self.call("POST", "/api/reveler", {"ids": ids})
+
+    # ---- marché -----------------------------------------------------------------
+    async def auctions(
+        self,
+        scope: str = "live",
+        rarities: list[str] | None = None,
+        q: str = "",
+        page: int = 0,
+    ) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {"scope": scope, "page": page}
+        if q:
+            params["q"] = q
+        if rarities:
+            params["r"] = ",".join(rarities)
+        d = await self.call("GET", "/api/auctions", params=params)
+        return d.get("items") or []
+
+    async def bid(self, auction_id: int, amount: int) -> dict[str, Any]:
+        return await self.call("POST", "/api/auction/bid", {"auction_id": auction_id, "amount": amount})
+
+    async def create_auction(self, card_id: int, start_price: int, duration: str) -> dict[str, Any]:
+        return await self.call(
+            "POST",
+            "/api/auction/create",
+            {"card_id": card_id, "start_price": start_price, "duration": duration},
+        )
+
+    # ---- récompenses ------------------------------------------------------------
+    async def serie(self) -> dict[str, Any]:
+        return await self.call("POST", "/api/serie", {})
+
+    async def bienvenue(self) -> dict[str, Any]:
+        return await self.call("POST", "/api/bienvenue", {})
+
+    async def quete(self, n: int) -> dict[str, Any]:
+        return await self.call("POST", "/api/quete", {"n": n})
+
+    async def wbc(self) -> dict[str, Any]:
+        return await self.call("GET", "/api/wbc")
+
+    async def wbc_prendre(self, code: str) -> dict[str, Any]:
+        return await self.call("POST", "/api/wbc/prendre", {"code": code})
+
+    async def saison_prendre(self, niveau: int) -> dict[str, Any]:
+        return await self.call("POST", "/api/saison/prendre", {"niveau": niveau})
+
+    async def objectif_prendre(self, palier: int) -> dict[str, Any]:
+        return await self.call("POST", "/api/objectif/prendre", {"palier": palier})
+
+    # ---- diagnostic -------------------------------------------------------------
+    async def raw_get(self, path: str) -> dict[str, Any]:
+        return await self.call("GET", path)

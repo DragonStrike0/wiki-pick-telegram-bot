@@ -1,0 +1,307 @@
+# 🤖 Wiki-Pick bot
+
+Un assistant personnel pour **ton** compte [Wiki-Pick](https://wiki-pick.com), piloté depuis Telegram :
+
+- 📦 **ouvre tes paquets** dès qu'ils arrivent ;
+- 🔔 **t'annonce les belles cartes** (mythiques, légendaires, exceptionnelles, chromatiques… c'est toi qui choisis) ;
+- 🏆 **récupère tes récompenses** (série de connexion, quêtes du jour, quêtes de bienvenue) ;
+- 💰 te laisse **consulter le marché, miser et vendre** depuis ton téléphone ;
+- ⚙️ **tout se règle dans Telegram** avec `/reglages` : des boutons, une explication pour chaque réglage, rien à retoucher sur le serveur.
+
+Chaque personne installe **sa propre copie**, avec **son propre bot Telegram**. Tu ne confies ton compte à personne.
+
+---
+
+## Sommaire
+
+1. [À lire avant de commencer](#1-à-lire-avant-de-commencer)
+2. [Créer ton bot Telegram](#2-créer-ton-bot-telegram)
+3. [Installer le bot](#3-installer-le-bot), au choix sur Proxmox, un serveur Linux ou ton PC Windows
+4. [Premier démarrage : relier Telegram et Wiki-Pick](#4-premier-démarrage)
+5. [Les réglages expliqués](#5-les-réglages-expliqués)
+6. [Toutes les commandes](#6-toutes-les-commandes)
+7. [Au quotidien](#7-au-quotidien)
+8. [Dépannage](#8-dépannage)
+9. [Partager le bot à un ami](#9-partager-le-bot-à-un-ami)
+
+---
+
+## 1. À lire avant de commencer
+
+- **La vérification « Es-tu un robot ? »** : environ toutes les 3 heures, Wiki-Pick demande de prouver qu'un humain est là avant d'ouvrir un paquet. Le bot **ne la contourne pas**. Il se met en pause, te prévient sur Telegram, et reprend tout seul dès que tu as ouvert **un** paquet toi-même sur le site. Compte donc quelques ouvertures manuelles par jour.
+- **Règles du site** : un bot n'est pas forcément autorisé par les conditions d'utilisation de Wiki-Pick. Lis-les. Tu utilises ce bot sous ta propre responsabilité, et un compte peut être sanctionné.
+- **API non officielle** : le bot utilise les mêmes requêtes que le site lui-même. Si Wiki-Pick change son fonctionnement, certaines fonctions peuvent cesser de marcher jusqu'à une mise à jour du bot.
+- **Ce que le bot ne fait jamais** : recycler ou supprimer une carte, acheter quoi que ce soit avec de l'argent réel, miser ou vendre sans ta confirmation.
+
+**Il te faut :**
+- un compte Wiki-Pick et un compte Telegram ;
+- une machine allumée en permanence pour que le bot tourne 24 h/24 (serveur Proxmox, VPS, Raspberry Pi…). Un PC fonctionne aussi, mais le bot s'arrête quand le PC s'éteint ;
+- un ordinateur (pas un téléphone) **une seule fois**, pour copier ton cookie Wiki-Pick.
+
+---
+
+## 2. Créer ton bot Telegram
+
+1. Dans Telegram, cherche **@BotFather** (avec la coche bleue) et ouvre la conversation.
+2. Envoie `/newbot`.
+3. Donne un nom à ton bot (par exemple `Mon Wiki-Pick`), puis un identifiant qui finit par `bot` (par exemple `alice_wikipick_bot`).
+4. BotFather te répond avec un **token** de la forme `123456789:AAH...`. **Garde-le secret** : avec, n'importe qui peut contrôler ton bot.
+
+---
+
+## 3. Installer le bot
+
+Choisis **une** des trois méthodes.
+
+### Méthode A : Proxmox (conteneur LXC + Docker), recommandée pour un homelab
+
+**A1. Télécharger le modèle Debian**
+
+Interface Proxmox (`https://IP_PROXMOX:8006`) → ton stockage **local** → **CT Templates** → **Templates** → `debian-12-standard` → **Download**.
+
+**A2. Créer le conteneur** (bouton **Create CT**)
+
+| Onglet | Valeur |
+|---|---|
+| General | nom `wikipick-bot`, un mot de passe root, laisse **Unprivileged container** coché |
+| Template | debian-12-standard |
+| Disks | 4 Go |
+| CPU | 1 cœur |
+| Memory | 512 Mo |
+| Network | IPv4 en **DHCP** |
+
+**A3. Options indispensables pour Docker**
+
+Sélectionne le conteneur → **Options** :
+- **Features** → coche **Nesting** et **keyctl** ;
+- **Start at boot** → **Yes**.
+
+Puis clique **Start** (ou **Reboot** s'il tourne déjà).
+
+**A4. Installer Docker**
+
+Ouvre **Console**, connecte-toi en `root`, puis :
+```bash
+apt update && apt upgrade -y
+apt install -y curl unzip
+curl -fsSL https://get.docker.com | sh
+docker compose version        # doit afficher un numéro de version
+ip -4 a show eth0             # note l'adresse IP (ex : 192.168.1.50)
+```
+
+**A5. Autoriser la copie de fichiers depuis ton PC**
+
+```bash
+sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
+systemctl restart ssh
+```
+
+**A6. Envoyer le bot sur le conteneur**
+
+Sur ton PC, ouvre un terminal (PowerShell sous Windows) dans le dossier qui contient `wikipick-bot.zip` :
+```bash
+scp wikipick-bot.zip root@192.168.1.50:/root/
+```
+Tu peux aussi utiliser WinSCP ou FileZilla en SFTP.
+
+**A7. Configurer et lancer** (dans la console du conteneur)
+
+```bash
+cd /root
+unzip wikipick-bot.zip
+cd wikipick-bot
+cp .env.example .env
+nano .env
+```
+Colle ton token Telegram après `TELEGRAM_TOKEN=`, puis enregistre avec `Ctrl+O`, Entrée et `Ctrl+X`. Ensuite :
+```bash
+chmod 600 .env
+docker compose up -d --build
+docker compose logs -f
+```
+La première construction prend une à deux minutes. Passe ensuite à l'[étape 4](#4-premier-démarrage). `Ctrl+C` quitte l'affichage des logs, le bot continue de tourner.
+
+### Méthode B : serveur Linux, VPS ou Raspberry Pi avec Docker
+
+```bash
+curl -fsSL https://get.docker.com | sh       # si Docker n'est pas installé
+unzip wikipick-bot.zip && cd wikipick-bot
+cp .env.example .env && nano .env            # colle ton TELEGRAM_TOKEN
+chmod 600 .env
+docker compose up -d --build
+docker compose logs -f
+```
+
+### Méthode C : PC Windows ou Mac, sans Docker (le plus simple)
+
+1. Installe **Python 3.10 ou plus récent** depuis python.org. Sur Windows, **coche « Add python.exe to PATH »**.
+2. Dézippe `wikipick-bot.zip` dans un dossier où il restera (par exemple `Documents`).
+3. Double-clique sur **`demarrer-windows.bat`**. Sur Mac, fais clic droit sur **`demarrer-mac.command`** → **Ouvrir**.
+4. Colle ton token Telegram quand il est demandé. Le script installe tout et lance le bot.
+
+Laisse la fenêtre ouverte (réduite) : la fermer arrête le bot. Sur Windows, **`demarrage-auto-windows.bat`** active ou désactive le lancement automatique à l'ouverture de session. Le bot ne tourne que quand le PC est allumé et pas en veille.
+
+---
+
+## 4. Premier démarrage
+
+### 4a. Relier le bot à ton Telegram
+
+Dans les logs (`docker compose logs`, ou la fenêtre du terminal), tu vois :
+```
+============================================================
+  CODE D'APPAIRAGE : 482913
+  Sur Telegram, envoie à ton bot :  /start 482913
+============================================================
+```
+Ouvre ton bot dans Telegram et envoie exactement `/start 482913`, avec ton code à toi. Le bot répond « C'est relié ! ». À partir de là, **il n'écoute plus que toi**. Il ignore tous les autres comptes Telegram.
+
+> Après 5 mauvais codes, un nouveau code est généré : regarde à nouveau les logs.
+
+### 4b. Relier ton compte Wiki-Pick (le cookie)
+
+Le bot se connecte à Wiki-Pick avec le **cookie de session** de ton navigateur. Ton mot de passe n'est jamais demandé.
+
+Sur **ordinateur** :
+1. Connecte-toi sur wiki-pick.com.
+2. Appuie sur **F12** → onglet **Réseau** (ou *Network*).
+3. Recharge la page (**F5**), puis clique sur la ligne **`state`** dans la liste.
+4. Dans **En-têtes de requête** (*Request Headers*), trouve **`Cookie`** et copie **toute** la valeur. Elle ressemble à `ww_app=...; ww_s=...`.
+5. Envoie au bot : `/cookie ww_app=...; ww_s=...`
+
+Le bot **efface ton message** aussitôt, vérifie le cookie et répond « ✅ Compte relié : TonPseudo ». C'est terminé : il commence à travailler.
+
+> ⚠️ Ce cookie donne accès à ton compte. Ne le colle nulle part ailleurs que dans ton propre bot.
+
+### 4c. Vérifier
+
+- `/statut` : doit afficher ton pseudo et ton nombre de paquets.
+- `/reglages` : pour tout ajuster (voir ci-dessous).
+
+---
+
+## 5. Les réglages expliqués
+
+Envoie `/reglages`, puis touche un réglage : le bot affiche à quoi il sert, sa valeur actuelle et des boutons pour le changer. Un point **•** marque les réglages que tu as personnalisés, et **↩️ Valeur par défaut** annule ta modification. Tout est enregistré et survit aux redémarrages.
+
+Pour une valeur précise qui n'est pas proposée en bouton : `/set nom valeur`, par exemple `/set max_bid 750`.
+
+### 📦 Paquets
+
+| Réglage | Nom pour `/set` | Défaut | À quoi ça sert |
+|---|---|---|---|
+| Ouverture automatique | `auto_open` | oui | Le bot ouvre tes paquets dès qu'ils arrivent. Sur « non », il n'ouvre plus rien seul (tu utilises `/ouvrir`). `/pause` et `/reprise` changent ce réglage. |
+| Paquets gardés en réserve | `min_reserve` | 0 | Nombre de paquets que le bot ne touche jamais, pour que tu en gardes à ouvrir toi-même. Pratique pour passer la vérification humaine sans attendre un nouveau paquet. |
+| Paquets max par vérification | `max_per_cycle` | 5 | Combien de paquets au plus il ouvre d'un coup. Si tu en as 200 en stock, il les ouvre petit à petit. |
+| Fréquence de vérification | `poll_seconds` | 60 s | Toutes les combien de secondes il regarde si un paquet est arrivé (30 à 3600). Un paquet arrive toutes les 10 min, 60 s suffit. |
+| Pause entre deux paquets | `pack_delay` | 3 s | Attente entre deux ouvertures à la suite, pour ne pas enchaîner trop vite. |
+
+### 🔔 Annonces
+
+| Réglage | Nom pour `/set` | Défaut | À quoi ça sert |
+|---|---|---|---|
+| Raretés annoncées | `notify_rarities` | M, L, UR | Un message pour chaque carte de ces raretés. Touche une rareté pour l'ajouter ou la retirer. |
+| Annoncer les chromatiques | `notify_shiny` | oui | Un message pour chaque chromatique, quelle que soit sa rareté. |
+| Résumé de chaque paquet | `pack_summary` | non | Un message par paquet avec toutes ses cartes, même sans belle prise. Ça fait beaucoup de messages. |
+| Publier dans le fil du site | `share_feed` | oui | Tes belles prises apparaissent dans le fil de tes amis sur Wiki-Pick, comme quand tu retournes les cartes toi-même. « Non » = discrétion totale. |
+| Rappel de vérification | `defi_reminder_h` | 3 h | Si tu n'as pas fait la vérification « Es-tu un robot ? », le bot te le rappelle toutes les X heures. 0 = un seul message. |
+
+### 🏆 Récompenses
+
+| Réglage | Nom pour `/set` | Défaut | À quoi ça sert |
+|---|---|---|---|
+| Récompenses automatiques | `auto_rewards` | oui | Récupère seul la série de connexion, les quêtes de bienvenue et les quêtes du jour. |
+| Fréquence des récompenses | `rewards_interval_h` | 6 h | Toutes les combien d'heures il essaie (1 à 24). Les quêtes changent à minuit et se finissent au fil de la journée. |
+| Annoncer les récompenses | `rewards_notify` | oui | Un message quand une récompense est récupérée. |
+
+### 💰 Marché
+
+| Réglage | Nom pour `/set` | Défaut | À quoi ça sert |
+|---|---|---|---|
+| Plafond de mise | `max_bid` | 0 | Mise maximale acceptée, en Wikiki. **0 = mises bloquées**, c'est la sécurité par défaut. Même avec un plafond, chaque mise demande ta confirmation. |
+| Raretés du marché | `market_rarities` | M, L, UR | Ce que `/marche` affiche par défaut. |
+| Durée de vente par défaut | `sale_duration` | 30m | Durée d'une enchère lancée avec `/vendre` sans durée précisée. |
+
+**Codes de rareté** : `M` mythique · `L` légendaire · `UR` exceptionnelle · `SR` épique · `R` rare · `PC` inhabituelle · `C` commune. Le site affiche aussi `EX`, `EP` et `I`, que le bot comprend.
+
+---
+
+## 6. Toutes les commandes
+
+Les principales apparaissent dans le menu **/** de Telegram.
+
+| Commande | Exemple | Effet |
+|---|---|---|
+| `/statut` | | État du bot, ton compte, tes paquets |
+| `/reglages` | | Menu des réglages avec boutons |
+| `/set` | `/set min_reserve 3` | Changer un réglage à une valeur précise |
+| `/cookie` | `/cookie ww_app=…; ww_s=…` | Relier ou re-relier ton compte Wiki-Pick |
+| `/ouvrir` | `/ouvrir 5` | Ouvrir des paquets tout de suite (20 max) |
+| `/pause`, `/reprise` | | Couper ou relancer l'ouverture automatique |
+| `/stats` | | Paquets ouverts et répartition des raretés |
+| `/marche` | `/marche`, `/marche L M` | Enchères en direct, avec boutons « Miser » |
+| `/mesencheres` | | Enchères où tu as misé (👑 = tu mènes) |
+| `/mesventes` | | Tes cartes en vente |
+| `/miser` | `/miser 1234 500` | Miser sur l'enchère n° 1234 (confirmation demandée) |
+| `/vendre` | `/vendre 5678 300 1h` | Vendre la carte n° 5678, départ 300 Wikiki (confirmation demandée) |
+| `/recompenses` | | Récupérer les récompenses maintenant |
+| `/wbc`, `/wbc_prendre` | `/wbc_prendre CODE` | Défis WBC |
+| `/saison`, `/objectif` | `/saison 4` | Réclamer un palier du Season Pass ou de l'objectif commun |
+| `/debug` | `/debug /api/state` | Données brutes du site, pour le dépannage |
+| `/aide` | | Aide |
+
+**Où trouver les numéros ?** Le numéro d'une **enchère** est le `#1234` affiché par `/marche`. Le numéro d'une **carte** est le `(id 5678)` affiché dans les annonces du bot.
+
+---
+
+## 7. Au quotidien
+
+**Quand le bot écrit 🧩 « Vérification humaine demandée »** : ouvre un paquet sur wiki-pick.com, depuis ton téléphone ou ton PC, et réponds au défi. Le bot reprend seul. Garder un ou deux paquets en réserve (`min_reserve`) t'évite d'attendre un nouveau paquet pour le faire.
+
+**Quand le bot écrit 🔒 « Session expirée »** : refais l'[étape 4b](#4b-relier-ton-compte-wiki-pick-le-cookie) et renvoie `/cookie …`. Pas besoin de redémarrer.
+
+**Commandes serveur utiles** (dans le dossier `wikipick-bot`) :
+
+| Action | Commande |
+|---|---|
+| Voir les logs | `docker compose logs -f` (`Ctrl+C` pour sortir) |
+| Arrêter | `docker compose down` |
+| Démarrer | `docker compose up -d` |
+| État | `docker compose ps` |
+| Prise en compte d'une modification du `.env` | `docker compose up -d` (un simple `restart` ne relit pas le `.env`) |
+
+**Mettre à jour le bot** quand une nouvelle version arrive :
+```bash
+cd /root/wikipick-bot
+unzip -o ../wikipick-bot.zip -d ..   # écrase le code, garde ton .env et ton dossier data
+docker compose up -d --build
+```
+Si tu avais activé le correctif MTU (voir dépannage), vérifie qu'il est toujours décommenté dans `docker-compose.yml`.
+
+**Sauvegarde** : tout ce qui compte est dans `.env` et dans le dossier `data/` (réglages, cookie, statistiques). Sur Proxmox, une sauvegarde planifiée du conteneur (*Datacenter → Backup*) suffit.
+
+---
+
+## 8. Dépannage
+
+| Symptôme | Cause probable | Solution |
+|---|---|---|
+| `docker compose ps` affiche `Restarting` | Le `.env` est absent ou le token est faux | `docker compose logs --tail 20` affiche la raison. Vérifie que le fichier s'appelle bien `.env` et que le token est complet. |
+| Le bot ne répond pas, et les logs montrent `Boucle Telegram : ReadTimeout` ou `ConnectTimeout` | Le conteneur n'arrive pas à joindre Telegram. C'est souvent un problème de MTU sous Proxmox. | Teste d'abord `curl -s https://api.telegram.org`. Si ça répond, décommente le bloc `networks` à la fin de `docker-compose.yml`, puis `docker compose down && docker compose up -d`. Si ça ne répond pas, dans Proxmox va dans **conteneur → DNS**, mets `1.1.1.1`, puis Reboot. |
+| Logs : `Unauthorized` | Le token Telegram est faux | Recopie-le depuis @BotFather, puis `docker compose up -d` |
+| Logs : `Conflict` | Le même bot tourne deux fois, par exemple sur ton PC et sur le serveur | Arrête l'une des deux copies |
+| Le bot répond « n'est pas encore relié » | L'appairage n'est pas fait | Récupère le code dans les logs et envoie `/start CODE` |
+| « Ce cookie ne marche pas » | Le cookie est incomplet | Recopie **toute** la valeur, `ww_app` **et** `ww_s` |
+| `/marche` affiche des « ? » | Le site a changé ses noms de champs | Envoie la sortie de `/debug /api/auctions?scope=live` à la personne qui t'a donné le bot |
+| Les heures des logs sont décalées | Fuseau horaire | `TZ=Europe/Paris` dans `.env`, puis `docker compose up -d --build` |
+| Le bot ne fait rien alors que tout est vert | Ouverture coupée ou vérification humaine en attente | `/statut` indique pourquoi |
+
+**Repartir de zéro** (nouvel appairage, oubli du cookie et des réglages) : `docker compose down`, supprime le dossier `data`, puis `docker compose up -d`.
+
+---
+
+## 9. Partager le bot à un ami
+
+- Donne-lui **le fichier `wikipick-bot.zip` d'origine**, **jamais ton dossier installé** : il contient ton `.env` (token) et `data/secrets.json` (ton cookie).
+- Il crée **son propre bot** avec @BotFather et suit ce guide depuis le début.
+- Chacun garde ainsi le contrôle de son compte, et personne ne voit le cookie des autres.

@@ -1,0 +1,17 @@
+# Secrets et données personnelles : ne jamais publier
+.env
+.env.*
+!.env.example
+data/
+*.json.tmp
+
+# Environnement Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Archives et fichiers système
+*.zip
+.DS_Store
+Thumbs.db
