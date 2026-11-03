@@ -167,14 +167,19 @@ Ouvre ton bot dans Telegram et envoie exactement `/start 482913`, avec ton code 
 
 Le bot se connecte à Wiki-Pick avec le **cookie de session** de ton navigateur. Ton mot de passe n'est jamais demandé.
 
+Donne au bot **une session à lui**, ouverte dans une fenêtre privée : si tu te déconnectes plus tard dans ton navigateur habituel, le bot n'est pas touché.
+
 Sur **ordinateur** :
-1. Connecte-toi sur wiki-pick.com.
+1. Ouvre une **fenêtre de navigation privée** (`Ctrl+Maj+N` sur Chrome/Edge, `Ctrl+Maj+P` sur Firefox) et connecte-toi sur wiki-pick.com.
 2. Appuie sur **F12** → onglet **Réseau** (ou *Network*).
 3. Recharge la page (**F5**), puis clique sur la ligne **`state`** dans la liste.
 4. Dans **En-têtes de requête** (*Request Headers*), trouve **`Cookie`** et copie **toute** la valeur. Elle ressemble à `ww_app=...; ww_s=...`.
 5. Envoie au bot : `/cookie ww_app=...; ww_s=...`
+6. **Ferme la fenêtre privée avec la croix, sans cliquer sur « Se déconnecter »** : une déconnexion supprimerait la session du bot.
 
-Le bot **efface ton message** aussitôt, vérifie le cookie et répond « ✅ Compte relié : TonPseudo ». C'est terminé : il commence à travailler.
+Le bot **efface ton message** aussitôt, vérifie le cookie et répond « ✅ Compte relié : TonPseudo ». C'est terminé : il commence à travailler. Quand le site renouvelle la session, le bot suit tout seul.
+
+> Plusieurs comptes sur le même PC ? Utilise un profil de navigateur par compte (Chrome/Edge : icône de profil → Ajouter) plutôt que de te déconnecter et reconnecter.
 
 > ⚠️ Ce cookie donne accès à ton compte. Ne le colle nulle part ailleurs que dans ton propre bot.
 
