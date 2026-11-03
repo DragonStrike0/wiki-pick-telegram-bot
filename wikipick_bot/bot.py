@@ -128,6 +128,7 @@ class Bot(Features):
         self.stats_path = cfg.data_dir / "state.json"
         self.stats = self._load_stats()
         self._load_mem()
+        self.wp.on_cookie = self._cookie_renewed
         if not self.owner:
             self.new_pair_code()
 
@@ -256,7 +257,30 @@ class Bot(Features):
             if i < to_open - 1:
                 await self._pause_between()
 
+    def _cookie_renewed(self, cookie: str) -> None:
+        self.store.cookie = cookie
+        try:
+            self.store.save()
+            log.info("Cookie renouvelé par le site et enregistré.")
+        except OSError as e:
+            log.warning("Cookie renouvelé mais non enregistré : %s", e)
+
+    async def session_really_expired(self) -> bool:
+        """Un appel refusé (401) ne veut pas forcément dire session expirée : on vérifie avec /api/state."""
+        if not self.wp.cookie:
+            return True
+        try:
+            await self.wp.me()
+            return False
+        except SessionExpired:
+            return True
+        except ApiError:
+            return False  # site injoignable : on ne conclut rien
+
     async def session_expired(self) -> None:
+        if not await self.session_really_expired():
+            log.warning("Un appel a été refusé (401) mais la session est valide : alerte ignorée.")
+            return
         await self.alert_once(
             "session",
             "🔒 <b>Ta session Wiki-Pick a expiré</b> (ou le cookie est invalide).\n"
@@ -463,7 +487,7 @@ class Bot(Features):
             self.wp.set_cookie(old)
             await self.notify(f"🚫 Ce cookie ne marche pas ({esc(e.message)}). Recopie-le en entier.{warn}")
             return
-        self.store.cookie = cookie
+        self.store.cookie = self.wp.cookie  # peut déjà avoir été renouvelé par le site
         self.store.save()
         self._alerts.pop("session", None)
         self._alerts.pop("nocookie", None)
@@ -687,8 +711,12 @@ class Bot(Features):
             return
         try:
             await handler(self, parts[1:], msg)
-        except SessionExpired:
-            await self.session_expired()
+        except SessionExpired as e:
+            if await self.session_really_expired():
+                await self.notify("🔒 Wiki-Pick refuse ta session : envoie un nouveau cookie avec "
+                                  "<code>/cookie ww_app=…; ww_s=…</code> (comment faire : /cookie).")
+            else:
+                await self.notify(f"⚠️ Wiki-Pick a refusé cette action ({esc(e.message)}), mais ta session est valide.")
         except ApiError as e:
             await self.notify(f"⚠️ Wiki-Pick : {esc(e.message)}")
 
