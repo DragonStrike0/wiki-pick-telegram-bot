@@ -116,7 +116,7 @@ class WikiPick:
         q: str = "",
         page: int = 0,
     ) -> list[dict[str, Any]]:
-        params: dict[str, Any] = {"scope": scope, "page": page}
+        params: dict[str, Any] = {"scope": scope, "page": page, "tri": "fin"}
         if q:
             params["q"] = q
         if rarities:
@@ -155,6 +155,38 @@ class WikiPick:
 
     async def objectif_prendre(self, palier: int) -> dict[str, Any]:
         return await self.call("POST", "/api/objectif/prendre", {"palier": palier})
+
+    async def saison(self) -> dict[str, Any]:
+        return await self.call("GET", "/api/saison", params={"p": 3})
+
+    async def relancer(self, card_id: int) -> dict[str, Any]:
+        """Relance gratuite d'une carte d'un paquet 100 % communes. Renvoie {"card": nouvelle carte}."""
+        return await self.call("POST", "/api/paquet/relancer", {"card_id": card_id})
+
+    # ---- échanges ---------------------------------------------------------------
+    async def trades(self, box: str) -> list[dict[str, Any]]:
+        """box = received | sent | history"""
+        d = await self.call("GET", "/api/trades", params={"box": box})
+        return d.get("trades") or []
+
+    async def trade_accept(self, trade_id: int) -> dict[str, Any]:
+        return await self.call("POST", "/api/trade/accept", {"trade_id": trade_id})
+
+    async def trade_decline(self, trade_id: int) -> dict[str, Any]:
+        return await self.call("POST", "/api/trade/decline", {"trade_id": trade_id})
+
+    async def trade_cancel(self, trade_id: int) -> dict[str, Any]:
+        return await self.call("POST", "/api/trade/cancel", {"trade_id": trade_id})
+
+    # ---- notifications, souhaits -----------------------------------------------
+    async def notifications(self) -> list[dict[str, Any]]:
+        """Lecture seule : ne marque rien comme lu sur le site."""
+        d = await self.call("GET", "/api/notifications")
+        return d.get("items") or []
+
+    async def wishlist_cids(self) -> set[str]:
+        d = await self.call("GET", "/api/wishlist/cids")
+        return {str(c) for c in (d.get("cids") or [])}
 
     # ---- diagnostic -------------------------------------------------------------
     async def raw_get(self, path: str) -> dict[str, Any]:

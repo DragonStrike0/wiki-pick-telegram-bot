@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 data/
+comptes/
+comptes-supprimes/
+docker-compose.comptes.yml
 *.json.tmp
 
 # Environnement Python

@@ -4,8 +4,12 @@ Un assistant personnel pour **ton** compte [Wiki-Pick](https://wiki-pick.com), p
 
 - 📦 **ouvre tes paquets** dès qu'ils arrivent ;
 - 🔔 **t'annonce les belles cartes** (mythiques, légendaires, exceptionnelles, chromatiques… c'est toi qui choisis) ;
-- 🏆 **récupère tes récompenses** (série de connexion, quêtes du jour, quêtes de bienvenue) ;
+- 🎲 **relance gratuitement** une carte quand un paquet ne contient que des communes ;
+- 🏆 **récupère tes récompenses** : série de connexion, quêtes, **Season Pass** et **défis WBC** ;
+- 🔁 t'alerte quand on te **propose un échange**, avec des boutons Accepter / Refuser ;
+- 🚨 te prévient quand tu es **surenchéri**, quand une **carte de ta liste de souhaits** ou une **rareté** est mise en vente ;
 - 💰 te laisse **consulter le marché, miser et vendre** depuis ton téléphone ;
+- 🌙 t'envoie un **résumé chaque soir** ;
 - ⚙️ **tout se règle dans Telegram** avec `/reglages` : des boutons, une explication pour chaque réglage, rien à retoucher sur le serveur.
 
 Chaque personne installe **sa propre copie**, avec **son propre bot Telegram**. Tu ne confies ton compte à personne.
@@ -23,6 +27,7 @@ Chaque personne installe **sa propre copie**, avec **son propre bot Telegram**. 
 7. [Au quotidien](#7-au-quotidien)
 8. [Dépannage](#8-dépannage)
 9. [Partager le bot à un ami](#9-partager-le-bot-à-un-ami)
+10. [Plusieurs comptes sur le même serveur](#10-plusieurs-comptes-sur-le-même-serveur)
 
 ---
 
@@ -182,7 +187,7 @@ Le bot **efface ton message** aussitôt, vérifie le cookie et répond « ✅ Co
 
 ## 5. Les réglages expliqués
 
-Envoie `/reglages`, puis touche un réglage : le bot affiche à quoi il sert, sa valeur actuelle et des boutons pour le changer. Un point **•** marque les réglages que tu as personnalisés, et **↩️ Valeur par défaut** annule ta modification. Tout est enregistré et survit aux redémarrages.
+Envoie `/reglages`, choisis une rubrique (📦 Paquets, 🔔 Annonces, 🏆 Récompenses, 💰 Marché, 🚨 Alertes), puis touche un réglage : le bot affiche à quoi il sert, sa valeur actuelle et des boutons pour le changer. Un point **•** marque les réglages que tu as personnalisés, et **↩️ Valeur par défaut** annule ta modification. Tout est enregistré et survit aux redémarrages.
 
 Pour une valeur précise qui n'est pas proposée en bouton : `/set nom valeur`, par exemple `/set max_bid 750`.
 
@@ -195,6 +200,7 @@ Pour une valeur précise qui n'est pas proposée en bouton : `/set nom valeur`, 
 | Paquets max par vérification | `max_per_cycle` | 5 | Combien de paquets au plus il ouvre d'un coup. Si tu en as 200 en stock, il les ouvre petit à petit. |
 | Fréquence de vérification | `poll_seconds` | 60 s | Toutes les combien de secondes il regarde si un paquet est arrivé (30 à 3600). Un paquet arrive toutes les 10 min, 60 s suffit. |
 | Pause entre deux paquets | `pack_delay` | 3 s | Attente entre deux ouvertures à la suite, pour ne pas enchaîner trop vite. |
+| Relance gratuite automatique | `auto_relance` | oui | Quand un paquet ne contient que des communes, le site offre de relancer une carte : le bot le fait, en relançant de préférence un doublon. |
 
 ### 🔔 Annonces
 
@@ -205,6 +211,8 @@ Pour une valeur précise qui n'est pas proposée en bouton : `/set nom valeur`, 
 | Résumé de chaque paquet | `pack_summary` | non | Un message par paquet avec toutes ses cartes, même sans belle prise. Ça fait beaucoup de messages. |
 | Publier dans le fil du site | `share_feed` | oui | Tes belles prises apparaissent dans le fil de tes amis sur Wiki-Pick, comme quand tu retournes les cartes toi-même. « Non » = discrétion totale. |
 | Rappel de vérification | `defi_reminder_h` | 3 h | Si tu n'as pas fait la vérification « Es-tu un robot ? », le bot te le rappelle toutes les X heures. 0 = un seul message. |
+| Résumé du soir | `summary_enabled` | oui | Un message chaque soir : paquets, plus belles cartes, relances, récompenses, Season Pass, défis, échanges, ventes. `/resume` l'affiche à tout moment. |
+| Heure du résumé | `summary_hour` | 21 h | L'heure d'envoi du résumé (fuseau `TZ` du `.env`, Paris par défaut). |
 
 ### 🏆 Récompenses
 
@@ -213,6 +221,8 @@ Pour une valeur précise qui n'est pas proposée en bouton : `/set nom valeur`, 
 | Récompenses automatiques | `auto_rewards` | oui | Récupère seul la série de connexion, les quêtes de bienvenue et les quêtes du jour. |
 | Fréquence des récompenses | `rewards_interval_h` | 6 h | Toutes les combien d'heures il essaie (1 à 24). Les quêtes changent à minuit et se finissent au fil de la journée. |
 | Annoncer les récompenses | `rewards_notify` | oui | Un message quand une récompense est récupérée. |
+| Season Pass automatique | `auto_saison` | oui | Récupère chaque niveau atteint (seulement ceux auxquels ton compte a droit : les niveaux WIKI-PRO sont ignorés si tu n'es pas abonné). Les belles cartes des paquets gagnés sont annoncées. |
+| Défis WBC automatiques | `auto_wbc` | oui | Dès qu'un défi est réussi, le bot réclame la carte exclusive. `/wbc` montre ta progression dans chaque défi. |
 
 ### 💰 Marché
 
@@ -221,6 +231,17 @@ Pour une valeur précise qui n'est pas proposée en bouton : `/set nom valeur`, 
 | Plafond de mise | `max_bid` | 0 | Mise maximale acceptée, en Wikiki. **0 = mises bloquées**, c'est la sécurité par défaut. Même avec un plafond, chaque mise demande ta confirmation. |
 | Raretés du marché | `market_rarities` | M, L, UR | Ce que `/marche` affiche par défaut. |
 | Durée de vente par défaut | `sale_duration` | 30m | Durée d'une enchère lancée avec `/vendre` sans durée précisée. |
+
+### 🚨 Alertes
+
+| Réglage | Nom pour `/set` | Défaut | À quoi ça sert |
+|---|---|---|---|
+| Alerte d'échange | `trade_alerts` | oui | Quand on te propose un échange : ce que tu donnes, ce que tu reçois, avec **Accepter** (confirmation demandée) et **Refuser**. Le bot signale aussi quand tes propositions sont acceptées ou refusées, et avertit si c'est toi qui paies des Wikiki ou si tu ne reçois rien. |
+| Notifications du site relayées | `site_notifs` | surenchère, enchère gagnée, carte vendue, carte souhaitée en vente | Les notifications de Wiki-Pick transmises sur Telegram. Une surenchère arrive avec un bouton pour voir l'enchère et remiser. |
+| Alerte marché : raretés | `market_alert_rarities` | Mythique | Prévient quand une carte de ces raretés est mise aux enchères. Aucune cochée = désactivé. |
+| Alerte marché : prix max | `market_alert_max` | 0 | N'alerte que sous ce prix. 0 = quel que soit le prix. |
+| Alerte cartes souhaitées | `market_wishlist` | oui | Prévient quand une carte de ta liste de souhaits (l'étoile sur le site) est aux enchères, avec un bouton pour miser. |
+| Fréquence de surveillance du marché | `market_scan_min` | 5 min | Toutes les combien de minutes le bot parcourt le marché (en priorité les enchères qui se terminent bientôt). |
 
 **Codes de rareté** : `M` mythique · `L` légendaire · `UR` exceptionnelle · `SR` épique · `R` rare · `PC` inhabituelle · `C` commune. Le site affiche aussi `EX`, `EP` et `I`, que le bot comprend.
 
@@ -244,9 +265,12 @@ Les principales apparaissent dans le menu **/** de Telegram.
 | `/mesventes` | | Tes cartes en vente |
 | `/miser` | `/miser 1234 500` | Miser sur l'enchère n° 1234 (confirmation demandée) |
 | `/vendre` | `/vendre 5678 300 1h` | Vendre la carte n° 5678, départ 300 Wikiki (confirmation demandée) |
-| `/recompenses` | | Récupérer les récompenses maintenant |
-| `/wbc`, `/wbc_prendre` | `/wbc_prendre CODE` | Défis WBC |
-| `/saison`, `/objectif` | `/saison 4` | Réclamer un palier du Season Pass ou de l'objectif commun |
+| `/echanges` | | Échanges en attente, avec boutons Accepter / Refuser / Annuler |
+| `/recompenses` | | Série de connexion et quêtes : tout récupérer maintenant |
+| `/saison` | `/saison`, `/saison 4` | Season Pass : récupérer tous les niveaux atteints, ou un niveau précis |
+| `/wbc` | | Défis WBC : réclame les cartes gagnées, sinon montre ta progression |
+| `/resume` | | Le résumé depuis le dernier résumé du soir |
+| `/objectif` | `/objectif 2` | Réclamer un palier de l'objectif commun |
 | `/debug` | `/debug /api/state` | Données brutes du site, pour le dépannage |
 | `/aide` | | Aide |
 
@@ -305,3 +329,42 @@ Si tu avais activé le correctif MTU (voir dépannage), vérifie qu'il est toujo
 - Donne-lui **le fichier `wikipick-bot.zip` d'origine**, **jamais ton dossier installé** : il contient ton `.env` (token) et `data/secrets.json` (ton cookie).
 - Il crée **son propre bot** avec @BotFather et suit ce guide depuis le début.
 - Chacun garde ainsi le contrôle de son compte, et personne ne voit le cookie des autres.
+
+---
+
+## 10. Plusieurs comptes sur le même serveur
+
+Pour faire tourner **un bot par personne** (par exemple toi, ta sœur et ton frère) sur un seul serveur Docker. Chacun a **son propre bot Telegram** et relie **lui-même** son compte : personne ne voit le cookie des autres dans Telegram. En revanche, le serveur stocke les cookies de tout le monde : seul son administrateur doit y avoir accès.
+
+Le script `comptes.sh` s'occupe de tout. Chaque compte a son dossier `comptes/<nom>/` avec son `.env` (le token de son bot) et son dossier `data/` (réglages, cookie, stats). Une seule image Docker est partagée.
+
+**1. Transformer une installation existante** (ton bot actuel devient le compte `moi`, réglages et cookie conservés) :
+```bash
+cd /root/wikipick-bot
+./comptes.sh migrer moi
+```
+
+**2. Ajouter les autres comptes.** Chacun crée d'abord **son** bot avec @BotFather (c'est obligatoire : deux comptes ne peuvent pas partager un bot) et te donne le token :
+```bash
+./comptes.sh ajouter soeur     # demande le token, démarre le bot, affiche le code d'appairage
+./comptes.sh ajouter frere
+```
+Le script affiche `/start 123456` : la personne l'envoie à **son** bot depuis **son** Telegram, puis fait `/cookie …` elle-même (étape 4b).
+
+**Au quotidien :**
+
+| Action | Commande |
+|---|---|
+| Liste des comptes et état | `./comptes.sh liste` |
+| Retrouver un code d'appairage | `./comptes.sh code soeur` |
+| Journal d'un compte | `./comptes.sh logs soeur` |
+| Mettre à jour tous les bots après une nouvelle version | `./comptes.sh maj` |
+| Arrêter et retirer un compte | `./comptes.sh supprimer soeur` (le dossier est rangé dans `comptes-supprimes/`) |
+
+En mode plusieurs comptes, le `.env` à la racine ne contient plus que `COMPOSE_FILE=docker-compose.comptes.yml` : les commandes `docker compose ps`, `logs`, `down` habituelles agissent sur tous les bots.
+
+**Correctif MTU** (si les bots n'arrivent pas à joindre Telegram) : `echo 1400 > comptes/MTU` puis `./comptes.sh maj`.
+
+**Ressources** : chaque bot utilise environ 40 Mo de mémoire ; un conteneur LXC de 512 Mo suffit pour 3 bots.
+
+**Échanges entre vos comptes** : faites-les à la main, comme n'importe quel échange. Wiki-Pick peut repérer des comptes reliés (même connexion Internet) ; des échanges déséquilibrés et répétés entre eux pourraient être vus comme du transfert entre comptes multiples.
