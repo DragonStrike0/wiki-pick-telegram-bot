@@ -55,6 +55,8 @@ class WikiPick:
             headers={"User-Agent": user_agent, "Accept": "application/json"},
         )
         self.cookie = ""
+        # appelé quand le site renouvelle le cookie (pour l'enregistrer) : fn(nouveau_cookie)
+        self.on_cookie = None
         self.set_cookie(cookie)
 
     def set_cookie(self, cookie: str) -> None:
@@ -67,6 +69,34 @@ class WikiPick:
     async def aclose(self) -> None:
         await self._http.aclose()
 
+    @staticmethod
+    def parse_cookie(cookie: str) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for part in cookie.split(";"):
+            if "=" in part:
+                k, v = part.split("=", 1)
+                if k.strip():
+                    out[k.strip()] = v.strip()
+        return out
+
+    def _absorb_set_cookie(self, r: httpx.Response) -> None:
+        """Le site renouvelle sa session (Set-Cookie) : on suit, comme un navigateur.
+        Sans cela, l'ancien cookie finit par être refusé et le bot se croit déconnecté."""
+        fresh = {k: v for k, v in r.cookies.items() if v}
+        if not fresh or not self.cookie:
+            return
+        jar = self.parse_cookie(self.cookie)
+        if all(jar.get(k) == v for k, v in fresh.items()):
+            return
+        jar.update(fresh)
+        self.set_cookie("; ".join(f"{k}={v}" for k, v in jar.items()))
+        self._http.cookies.clear()
+        if self.on_cookie:
+            try:
+                self.on_cookie(self.cookie)
+            except Exception:  # noqa: BLE001
+                pass
+
     async def call(
         self,
         method: str,
@@ -78,6 +108,7 @@ class WikiPick:
             r = await self._http.request(method, path, json=body, params=params)
         except httpx.HTTPError as e:
             raise ApiError(0, f"Réseau : {e.__class__.__name__}") from e
+        self._absorb_set_cookie(r)
         try:
             data = r.json()
         except ValueError:

@@ -229,6 +229,29 @@ async def main():
         except ApiError:
             pass
 
+        # --- v3.1 : un 401 isolé n'est pas une session expirée ; /statut répond toujours
+        from wikipick_bot.wikipick import SessionExpired
+
+        async def refuse(*a, **k): raise SessionExpired(401, "réservé")
+        wp.saison = refuse
+        tg.sent.clear(); bot._alerts.clear()
+        try:
+            await bot.saison_tick()
+        except SessionExpired:
+            await bot.session_expired()
+        assert tg.sent == [], tg.texts()                       # session valide : pas d'alerte
+        async def dead(): raise SessionExpired(401, "Non connecté")
+        wp.me = dead
+        await bot.session_expired(); await bot.session_expired()
+        assert sum("a expiré" in t for t in tg.texts()) == 1  # alerte une seule fois...
+        tg.sent.clear()
+        await bot.handle_message({"chat": {"id": 555}, "text": "/statut", "message_id": 9})
+        await bot.handle_message({"chat": {"id": 555}, "text": "/statut", "message_id": 10})
+        assert len(tg.sent) == 2 and all("refuse ta session" in t for t in tg.texts())  # ...mais /statut répond
+        # cookie renouvelé par le site -> enregistré
+        bot._cookie_renewed("ww_app=a; ww_s=NEUF")
+        assert Secrets(Path(tmp) / "secrets.json").cookie == "ww_app=a; ww_s=NEUF"
+
     print("TOUS LES TESTS v3 PASSENT")
 
 

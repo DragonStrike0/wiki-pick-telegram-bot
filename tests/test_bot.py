@@ -151,7 +151,7 @@ async def main():
 
         # --- session expirée pendant une commande
         wp2.cookie = "bad"; await bot2.handle_message(msg(555, "/statut"))
-        assert "expiré" in tg2.sent[-1][1]
+        assert "refuse ta session" in tg2.sent[-1][1]
 
         # --- appairage : 5 mauvais codes -> nouveau code
         bot3, *_ = build(tempfile.mkdtemp())
