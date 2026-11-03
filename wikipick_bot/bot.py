@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any, Awaitable, Callable
 
 from .config import Config
+from .features import Features
 from .settings import BY_KEY, SECTION_ICON, SECTIONS, SPECS, Secrets, Settings, fmt
 from .telegram import Keyboard, Telegram, esc
 from .wikipick import ORDER, RARITY, TOP, ApiError, SessionExpired, WikiPick, norm_rarity
@@ -49,10 +50,15 @@ HELP = """<b>🤖 Wiki-Pick bot — aide</b>
 /miser 1234 500 — miser 500 Wikiki sur l'enchère 1234
 /vendre 5678 300 1h — vendre la carte 5678, départ 300, durée 1 h
 
+<b>🔁 Échanges et alertes</b>
+/echanges — échanges en attente, avec boutons Accepter / Refuser / Annuler
+Les alertes (échange reçu, surenchère, carte souhaitée en vente, raretés au marché) se règlent dans /reglages → 🚨 Alertes.
+
 <b>🏆 Récompenses</b>
-/recompenses — tout récupérer maintenant
-/wbc · /wbc_prendre CODE — défis WBC
-/saison 4 · /objectif 2 — Season Pass, objectif commun
+/recompenses — série, quêtes : tout récupérer maintenant
+/saison — Season Pass : récupérer les niveaux atteints
+/wbc — défis WBC : progression, et réclamation des cartes gagnées
+/resume — le résumé de la journée, à tout moment
 
 Raretés : M mythique · L légendaire · UR exceptionnelle · SR épique · R rare · PC inhabituelle · C commune.
 Toute mise ou vente demande une confirmation par bouton."""
@@ -104,7 +110,7 @@ def remaining(ends: Any) -> str:
 Action = Callable[[], Awaitable[str]]
 
 
-class Bot:
+class Bot(Features):
     def __init__(self, cfg: Config, settings: Settings, store: Secrets, wp: WikiPick, tg: Telegram):
         self.cfg = cfg
         self.s = settings
@@ -121,6 +127,7 @@ class Bot:
         self.pair_fails = 0
         self.stats_path = cfg.data_dir / "state.json"
         self.stats = self._load_stats()
+        self._load_mem()
         if not self.owner:
             self.new_pair_code()
 
@@ -174,6 +181,8 @@ class Bot:
     async def open_one(self) -> list[dict[str, Any]]:
         async with self.lock:
             cards = await self.wp.open_pack()
+            cards = await self.maybe_relance(cards)
+        self.day_cards(cards)
         self.stats["opened"] += 1
         self.stats["cards"] += len(cards)
         for c in cards:
@@ -297,6 +306,8 @@ class Bot:
                 if self.owner and self.wp.cookie and self.s["auto_rewards"] and due:
                     self.last_rewards = time.time()
                     got = await self.claim_all()
+                    for line in got:
+                        self.day_note("rewards", re.sub(r"<[^>]+>", "", line))
                     if got and self.s["rewards_notify"]:
                         await self.notify("🏆 <b>Récompenses récupérées</b>\n" + "\n".join(got))
             except SessionExpired:
@@ -333,17 +344,26 @@ class Bot:
     # ------------------------------------------------------------------ menu des réglages
     def settings_menu(self) -> tuple[str, Keyboard]:
         rows: Keyboard = []
-        for section in SECTIONS:
-            for spec in (s for s in SPECS if s.section == section):
-                star = " •" if self.s.is_custom(spec.key) else ""
-                rows.append([{
-                    "text": f"{SECTION_ICON[section]} {spec.label} : {fmt(spec, self.s[spec.key])}{star}"[:60],
-                    "callback_data": f"s:s:{spec.key}",
-                }])
+        for i, section in enumerate(SECTIONS):
+            n = sum(1 for s in SPECS if s.section == section)
+            custom = sum(1 for s in SPECS if s.section == section and self.s.is_custom(s.key))
+            rows.append([{"text": f"{SECTION_ICON[section]} {section} ({n} réglages{f', {custom} perso' if custom else ''})",
+                          "callback_data": f"s:g:{i}"}])
         rows.append([{"text": "✖️ Fermer", "callback_data": "s:x"}])
-        text = ("⚙️ <b>Réglages</b>\nTouche un réglage pour voir à quoi il sert et le modifier.\n"
-                "Un point • indique un réglage que tu as personnalisé.\n"
+        text = ("⚙️ <b>Réglages</b>\nChoisis une rubrique, puis touche un réglage pour voir à quoi il sert et le modifier.\n"
                 "Tout est enregistré et conservé après un redémarrage.")
+        return text, rows
+
+    def section_view(self, i: int) -> tuple[str, Keyboard]:
+        section = SECTIONS[i]
+        rows: Keyboard = []
+        for spec in (s for s in SPECS if s.section == section):
+            star = " •" if self.s.is_custom(spec.key) else ""
+            rows.append([{"text": f"{spec.label} : {fmt(spec, self.s[spec.key])}{star}"[:60],
+                          "callback_data": f"s:s:{spec.key}"}])
+        rows.append([{"text": "⬅️ Rubriques", "callback_data": "s:m"}, {"text": "✖️ Fermer", "callback_data": "s:x"}])
+        text = (f"{SECTION_ICON[section]} <b>{section}</b>\nTouche un réglage pour le modifier.\n"
+                "Un point • indique un réglage que tu as personnalisé.")
         return text, rows
 
     def setting_view(self, key: str, note: str = "") -> tuple[str, Keyboard]:
@@ -364,11 +384,12 @@ class Bot:
             rows += [btns[i:i + 3] for i in range(0, len(btns), 3)]
             if spec.kind == "int":
                 text += f"\n\nAutre valeur ({spec.min} à {spec.max}) : envoie <code>/set {key} 42</code>"
-        elif spec.kind == "rarities":
-            btns = [{"text": ("✅ " if r in cur else "▫️ ") + RARITY[r], "callback_data": f"s:t:{key}:{r}"} for r in ORDER]
+        elif spec.kind in ("rarities", "multi"):
+            opts = [(r, RARITY[r]) for r in ORDER] if spec.kind == "rarities" else list(spec.options)
+            btns = [{"text": ("✅ " if c in cur else "▫️ ") + label, "callback_data": f"s:t:{key}:{c}"} for c, label in opts]
             rows += [btns[i:i + 2] for i in range(0, len(btns), 2)]
         rows.append([{"text": "↩️ Valeur par défaut", "callback_data": f"s:r:{key}"},
-                     {"text": "⬅️ Retour", "callback_data": "s:m"}])
+                     {"text": "⬅️ Retour", "callback_data": f"s:g:{SECTIONS.index(spec.section)}"}])
         if note:
             text += f"\n\n{note}"
         return text, rows
@@ -380,6 +401,9 @@ class Bot:
         if op == "x":
             await self.tg.edit(chat, mid, "⚙️ Réglages enregistrés. /reglages pour y revenir.")
             return "Fermé"
+        if op == "g" and key.isdigit() and int(key) < len(SECTIONS):
+            await self.tg.edit(chat, mid, *self.section_view(int(key)))
+            return ""
         if op == "m" or key not in BY_KEY:
             await self.tg.edit(chat, mid, *self.settings_menu())
             return ""
@@ -565,25 +589,12 @@ class Bot:
         self.last_rewards = time.time()
         await self.notify("🏆 <b>Récompenses</b>\n" + ("\n".join(got) if got else "Rien à récupérer pour le moment."))
 
-    async def cmd_wbc(self, args: list[str], msg: dict) -> None:
-        d = await self.wp.wbc()
-        txt = json.dumps(d, ensure_ascii=False)[:3000]
-        await self.notify(f"<b>Défis WBC</b> (données brutes) :\n<pre>{esc(txt)}</pre>\n"
-                          "Pour réclamer une carte : <code>/wbc_prendre code</code>")
-
     async def cmd_wbc_prendre(self, args: list[str], msg: dict) -> None:
         if not args:
             await self.notify("Usage : <code>/wbc_prendre code</code>")
             return
         d = await self.wp.wbc_prendre(args[0])
         await self.notify(f"🌟 Carte exclusive débloquée : <b>{esc((d.get('card') or {}).get('n', 'carte exclusive'))}</b>")
-
-    async def cmd_saison(self, args: list[str], msg: dict) -> None:
-        if not args or not args[0].isdigit():
-            await self.notify("Usage : <code>/saison niveau</code>")
-            return
-        d = await self.wp.saison_prendre(int(args[0]))
-        await self.notify(f"🎟 Season Pass niveau {args[0]} récupéré." + (" Le paquet obtenu est visible sur le site." if d.get("cards") else ""))
 
     async def cmd_objectif(self, args: list[str], msg: dict) -> None:
         if not args or not args[0].isdigit():
@@ -615,10 +626,12 @@ class Bot:
         ("mesventes", cmd_mesventes, "Tes cartes en vente"),
         ("miser", cmd_miser, "Miser : /miser id montant"),
         ("vendre", cmd_vendre, "Vendre : /vendre id_carte prix [durée]"),
+        ("echanges", Features.cmd_echanges, "Échanges en attente, avec boutons"),
         ("recompenses", cmd_recompenses, "Récupérer les récompenses maintenant"),
-        ("wbc", cmd_wbc, "Défis WBC"),
+        ("saison", Features.cmd_saison, "Season Pass : récupérer les niveaux atteints"),
+        ("wbc", Features.cmd_wbc, "Défis WBC : progression et réclamation"),
+        ("resume", Features.cmd_resume, "Résumé depuis le dernier résumé du soir"),
         ("wbc_prendre", cmd_wbc_prendre, None),
-        ("saison", cmd_saison, None),
         ("objectif", cmd_objectif, None),
         ("cookie", cmd_cookie, "Relier ton compte Wiki-Pick"),
         ("set", cmd_set, None),
@@ -691,6 +704,26 @@ class Bot:
             await self.tg.answer(cb["id"], await self.settings_callback(data, chat, mid))
             return
         kind, _, rest = data.partition(":")
+        if kind == "tr":
+            op, _, tid = rest.partition(":")
+            await self.tg.clear_buttons(chat, mid)
+            try:
+                toast = await self.trade_callback(op, int(tid))
+            except SessionExpired:
+                await self.session_expired()
+                toast = ""
+            except ApiError as e:
+                await self.notify(f"⚠️ Échange #{tid} : {esc(e.message)}")
+                toast = "Échec"
+            await self.tg.answer(cb["id"], toast)
+            return
+        if kind == "au":
+            await self.tg.answer(cb["id"])
+            try:
+                await self.auction_callback(int(rest))
+            except ApiError as e:
+                await self.notify(f"⚠️ Enchère #{rest} : {esc(e.message)}")
+            return
         if kind == "bid":
             auction_id, _, amount = rest.partition(":")
             await self.tg.answer(cb["id"])
@@ -736,4 +769,4 @@ class Bot:
             log.warning("Menu des commandes non installé : %r", e)
         if self.owner:
             await self.notify("🤖 Bot Wiki-Pick démarré. /statut pour vérifier, /reglages pour régler.")
-        await asyncio.gather(self.telegram_loop(), self.pack_loop(), self.rewards_loop())
+        await asyncio.gather(self.telegram_loop(), self.pack_loop(), self.rewards_loop(), self.watch_loop())

@@ -17,14 +17,23 @@ from .wikipick import ORDER, RARITY, norm_rarity
 log = logging.getLogger("wikipick")
 
 DURATIONS = ("10m", "30m", "1h", "3h", "6h", "12h", "24h")
-SECTION_ICON = {"Paquets": "📦", "Annonces": "🔔", "Récompenses": "🏆", "Marché": "💰"}
+SECTION_ICON = {"Paquets": "📦", "Annonces": "🔔", "Récompenses": "🏆", "Marché": "💰", "Alertes": "🚨"}
+NOTIF_TYPES = (
+    ("outbid", "Surenchère"),
+    ("won", "Enchère gagnée"),
+    ("sold", "Carte vendue"),
+    ("unsold", "Vente sans preneur"),
+    ("wish", "Carte souhaitée en vente"),
+    ("fin", "Fin d'enchère suivie"),
+    ("friend_request", "Demande d'ami"),
+)
 SECTIONS = list(SECTION_ICON)
 
 
 @dataclass(frozen=True)
 class Spec:
     key: str
-    kind: str  # bool | int | rarities | choice
+    kind: str  # bool | int | rarities | choice | multi
     default: Any
     section: str
     label: str
@@ -35,6 +44,7 @@ class Spec:
     presets: tuple = ()
     unit: str = ""
     zero_label: str = ""
+    options: tuple = ()  # pour kind == "multi" : ((code, libellé), ...)
 
     @property
     def env_name(self) -> str:
@@ -65,6 +75,9 @@ SPECS: list[Spec] = [
          "Temps d'attente entre deux paquets ouverts à la suite (avec un peu d'aléatoire), "
          "pour ne pas enchaîner les requêtes trop vite.",
          min=1, max=60, presets=(2, 3, 5, 10), unit=" s"),
+    Spec("auto_relance", "bool", True, "Paquets", "Relance gratuite automatique",
+         "Quand un paquet ne contient que des communes, le site offre de relancer UNE carte gratuitement.\n"
+         "Le bot le fait pour toi, en relançant de préférence une carte que tu as déjà (un doublon)."),
     # ------------------------------------------------------------------ Annonces
     Spec("notify_rarities", "rarities", ("M", "L", "UR"), "Annonces", "Raretés annoncées",
          "Tu reçois un message pour chaque carte de ces raretés.\n"
@@ -84,6 +97,13 @@ SPECS: list[Spec] = [
          "Quand le site demande la vérification « Es-tu un robot ? », le bot s'arrête et te prévient.\n"
          "Ce réglage te le rappelle toutes les X heures tant que tu ne l'as pas faite.",
          min=0, max=24, presets=(0, 1, 3, 6), unit=" h", zero_label="jamais (un seul message)"),
+    Spec("summary_enabled", "bool", True, "Annonces", "Résumé du soir",
+         "Chaque soir, un message récapitule ce qui s'est passé depuis le résumé précédent : paquets ouverts, "
+         "plus belles cartes, récompenses, Season Pass, défis, relances et échanges.\n"
+         "/resume l'affiche à tout moment."),
+    Spec("summary_hour", "int", 21, "Annonces", "Heure du résumé",
+         "L'heure à laquelle le résumé du soir est envoyé (heure de Paris par défaut, réglable avec TZ dans le .env).",
+         min=0, max=23, presets=(18, 20, 21, 22, 23), unit=" h"),
     # ------------------------------------------------------------------ Récompenses
     Spec("auto_rewards", "bool", True, "Récompenses", "Récompenses automatiques",
          "Récupère tout seul la série de connexion du jour, les quêtes de bienvenue et les "
@@ -95,6 +115,13 @@ SPECS: list[Spec] = [
          env="REWARDS_INTERVAL_HOURS", min=1, max=24, presets=(1, 3, 6, 12), unit=" h"),
     Spec("rewards_notify", "bool", True, "Récompenses", "Annoncer les récompenses",
          "Un message à chaque récompense récupérée automatiquement."),
+    Spec("auto_saison", "bool", True, "Récompenses", "Season Pass automatique",
+         "Récupère chaque niveau du Season Pass dès qu'il est atteint (seulement ceux auxquels ton compte a droit : "
+         "les niveaux réservés à WIKI-PRO sont ignorés). Un paquet légendaire ou mythique gagné ainsi est ouvert "
+         "et ses belles cartes sont annoncées."),
+    Spec("auto_wbc", "bool", True, "Récompenses", "Défis WBC automatiques",
+         "Dès qu'un défi WBC est réussi, le bot réclame la carte exclusive et te l'annonce.\n"
+         "/wbc montre où tu en es dans chaque défi."),
     # ------------------------------------------------------------------ Marché
     Spec("max_bid", "int", 0, "Marché", "Plafond de mise",
          "Le montant maximum que le bot accepte de miser en une fois.\n"
@@ -108,6 +135,31 @@ SPECS: list[Spec] = [
     Spec("sale_duration", "choice", "30m", "Marché", "Durée de vente par défaut",
          "Durée d'une enchère lancée avec /vendre quand tu ne précises pas de durée.",
          presets=DURATIONS),
+    # ------------------------------------------------------------------ Alertes
+    Spec("trade_alerts", "bool", True, "Alertes", "Alerte d'échange",
+         "Quand un joueur te propose un échange, le bot te montre ce que tu donnes et ce que tu reçois, "
+         "avec des boutons Accepter / Refuser. Il te prévient aussi quand tes propositions sont acceptées ou refusées.\n"
+         "Accepter demande toujours une confirmation."),
+    Spec("site_notifs", "multi", ("outbid", "won", "sold", "wish"), "Alertes", "Notifications du site relayées",
+         "Les notifications de Wiki-Pick que le bot te transmet sur Telegram.\n"
+         "Touche une ligne pour l'ajouter ou la retirer.",
+         options=NOTIF_TYPES),
+    Spec("market_alert_rarities", "rarities", ("M",), "Alertes", "Alerte marché : raretés",
+         "Le bot surveille le marché et te prévient quand une carte de ces raretés est mise aux enchères.\n"
+         "Aucune rareté cochée = alerte désactivée.",
+         env="MARKET_ALERT_RARITIES"),
+    Spec("market_alert_max", "int", 0, "Alertes", "Alerte marché : prix max",
+         "N'alerte que si le prix actuel de l'enchère est inférieur ou égal à ce montant.\n"
+         "0 = quel que soit le prix.",
+         min=0, max=10_000_000, presets=(0, 100, 500, 1000, 5000), unit=" Wikiki",
+         zero_label="quel que soit le prix"),
+    Spec("market_wishlist", "bool", True, "Alertes", "Alerte cartes souhaitées",
+         "Le bot te prévient quand une carte de ta liste de souhaits (l'étoile sur le site) est aux enchères, "
+         "avec un bouton pour miser."),
+    Spec("market_scan_min", "int", 5, "Alertes", "Fréquence de surveillance du marché",
+         "Toutes les combien de minutes le bot parcourt le marché pour les alertes.\n"
+         "Il regarde en priorité les enchères qui se terminent bientôt.",
+         min=2, max=60, presets=(2, 5, 10, 30), unit=" min"),
 ]
 BY_KEY = {s.key: s for s in SPECS}
 
@@ -142,6 +194,16 @@ def parse(spec: Spec, raw: Any) -> Any:
                 raise ValueError(f"rareté inconnue « {item} » (choix : M L UR SR R PC C)")
             out.add(code)
         return tuple(r for r in ORDER if r in out)
+    if spec.kind == "multi":
+        items = raw if isinstance(raw, (list, tuple)) else str(raw).replace(",", " ").split()
+        codes = [c for c, _ in spec.options]
+        out = set()
+        for item in items:
+            code = str(item).strip().lower()
+            if code not in codes:
+                raise ValueError(f"valeur inconnue « {item} » (choix : {' '.join(codes)})")
+            out.add(code)
+        return tuple(c for c in codes if c in out)
     if spec.kind == "choice":
         s = str(raw).strip().lower()
         if s not in spec.presets:
@@ -159,6 +221,9 @@ def fmt(spec: Spec, value: Any) -> str:
         return f"{value:,}".replace(",", " ") + spec.unit
     if spec.kind == "rarities":
         return ", ".join(RARITY[r] for r in value) or "aucune"
+    if spec.kind == "multi":
+        labels = dict(spec.options)
+        return ", ".join(labels[c] for c in value) or "aucune"
     return str(value)
 
 

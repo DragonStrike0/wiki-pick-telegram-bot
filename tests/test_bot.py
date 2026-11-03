@@ -44,6 +44,7 @@ class FakeWP:
     async def bid(self, i, a): self.bids.append((i, a)); return {}
     async def auctions(self, **k): return [{"id": 7, "n": "Louvre", "r": "L", "price": 100, "min": 105, "endsAt": 9e9}]
     async def serie(self): return {"jour": 2}
+    async def relancer(self, cid): return {"card": {"id": 99, "n": "Relancée", "r": "R"}}
     async def bienvenue(self): raise ApiError(400, "x")
     async def quete(self, n): raise ApiError(400, "x")
 
@@ -92,9 +93,12 @@ async def main():
 
         # --- menu réglages : afficher, toggle rareté, valeur preset, reset
         await bot.handle_message(msg(555, "/reglages"))
-        rows = tg.sent[-1][2]; assert len(rows) == len(SPECS) + 1
+        from wikipick_bot.settings import SECTIONS
+        rows = tg.sent[-1][2]; assert len(rows) == len(SECTIONS) + 1
         assert all(len(b["callback_data"]) <= 64 for r in rows for b in r)
         cb = lambda d: {"id": "q", "data": d, "message": {"chat": {"id": 555}, "message_id": 1}}
+        await bot.handle_callback(cb("s:g:0"))
+        assert "Paquets" in tg.edits[-1][0] and any("s:s:auto_open" == r[0]["callback_data"] for r in tg.edits[-1][1])
         await bot.handle_callback(cb("s:s:notify_rarities"))
         await bot.handle_callback(cb("s:t:notify_rarities:UR"))
         assert s["notify_rarities"] == ("M", "L") and tg.answers[-1] == "Enregistré"
