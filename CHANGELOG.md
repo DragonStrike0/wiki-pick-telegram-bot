@@ -1,0 +1,29 @@
+# Historique des versions
+
+## v3.1 — 3 novembre 2026
+
+- Le cookie renouvelé par Wiki-Pick est suivi et enregistré automatiquement : la session ne « vieillit » plus.
+- Un appel refusé par le site n'est plus pris pour une session expirée sans vérification.
+- Les commandes (`/statut`…) répondent toujours, même quand la session est refusée.
+- Conseil ajouté : donner au bot une session à lui (fenêtre privée, sans se déconnecter).
+
+## v3.0 — 3 novembre 2026
+
+- **Échanges** : alerte à la réception avec boutons Accepter (confirmation) / Refuser, suivi des propositions envoyées, `/echanges`, avertissement quand c'est toi qui paies ou que tu ne reçois rien.
+- **Alertes** : notifications du site relayées (surenchère, enchère gagnée, carte vendue, carte souhaitée en vente) ; surveillance du marché par rareté, prix maximum et liste de souhaits.
+- **Season Pass** et **défis WBC** réclamés automatiquement ; `/saison`, `/wbc` avec progression.
+- **Relance gratuite** automatique des paquets 100 % communes.
+- **Résumé du soir** à heure réglable ; `/resume`.
+- Réglages rangés en 5 rubriques (27 réglages).
+- `comptes.sh` : plusieurs bots sur un même serveur, un par compte.
+
+## v2.0 — 2 novembre 2026
+
+- Tous les réglages modifiables depuis Telegram (`/reglages`, `/set`).
+- Appairage par code (`/start CODE`) et `/cookie` : seul le token Telegram est à mettre dans le `.env`.
+- Lanceurs Windows et Mac en double-clic, lancement automatique avec Windows.
+
+## v1.0 — 2 novembre 2026
+
+- Ouverture automatique des paquets, annonces des cartes rares sur Telegram.
+- Récupération des récompenses, marché (consultation, mises et ventes avec confirmation).
