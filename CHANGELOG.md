@@ -1,5 +1,13 @@
 # Historique des versions
 
+## v3.3 — 5 novembre 2026
+
+- **Résolution automatique du défi « Es-tu un robot ? »** (`defi_auto`, désactivé par défaut) : le bot lit la consigne en français, rend les six pictogrammes SVG, annule la rotation du site et compare chaque silhouette aux dix formes de son vocabulaire. Il répond seul si le recouvrement dépasse 90 % et devance le deuxième candidat de 0.15. En cas de doute il s'abstient et la vérification part dans Telegram comme avant.
+- Mesuré sur 60 défis réels : 60/60 de bonnes réponses, marge minimale 0.21, 97 ms de calcul une fois les modèles en cache. Une forme absente du vocabulaire du site plafonne à 0.86 de recouvrement, d'où le seuil de 0.90.
+- Une seule tentative par vérification : un refus du site n'est jamais rejoué automatiquement, et l'échec est journalisé avec le score obtenu.
+- Le défi déjà téléchargé est réutilisé pour l'affichage manuel : plus de second appel `/api/defi` dans le même cycle.
+- `/statut` et `/defi` indiquent le mode en vigueur.
+
 ## v3.2.1 — 5 novembre 2026
 
 - Vérification dans Telegram : quand le site la demande alors qu'il n'y a aucun paquet en réserve, le bot attend le prochain paquet et envoie alors les formes en image (avant : message « ouvre-le toi-même » et plus d'image ensuite).

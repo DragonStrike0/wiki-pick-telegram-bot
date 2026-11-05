@@ -97,8 +97,10 @@ class Extras:
             await self.notify(caption, buttons)
 
     # ------------------------------------------------------------------ vérification « Es-tu un robot ? »
-    async def send_defi(self, reminder: bool = False) -> None:
-        d = await self.wp.defi()
+    async def send_defi(self, reminder: bool = False, d: dict[str, Any] | None = None) -> None:
+        """Envoie le défi à l'utilisateur. `d` évite de redemander un défi déjà téléchargé."""
+        if d is None:
+            d = await self.wp.defi()
         choix = d.get("choix") or []
         self.defi_state = {"id": d.get("id"), "n": len(choix), "ts": time.time()}
         nums = [{"text": str(i + 1), "callback_data": f"df:{i}"} for i in range(len(choix))]
@@ -150,6 +152,9 @@ class Extras:
         if not int(me.get("packs") or 0):
             await self.notify("🧩 Une vérification est demandée, mais il faut au moins un paquet en réserve pour y répondre.")
             return
+        if self.s["defi_auto"]:
+            await self.notify("🤖 La résolution automatique est active : le bot répond seul quand il est sûr. "
+                              "Ci-dessous, la vérification à la main, au cas où.")
         await self.send_defi()
 
     # ------------------------------------------------------------------ quêtes
