@@ -130,9 +130,14 @@ class WikiPick:
         return me
 
     # ---- paquets ----------------------------------------------------------------
-    async def open_pack(self) -> list[dict[str, Any]]:
-        d = await self.call("POST", "/api/open", {"sait": 1})
+    async def open_pack(self, proof: dict | None = None) -> list[dict[str, Any]]:
+        """proof = {"defi": id, "rep": index} quand le site a demandé « Es-tu un robot ? »."""
+        d = await self.call("POST", "/api/open", {"sait": 1, **(proof or {})})
         return d.get("cards") or []
+
+    async def defi(self) -> dict[str, Any]:
+        """Le défi « Es-tu un robot ? » : {"id", "consigne", "choix": [svg, ...]}."""
+        return await self.call("GET", "/api/defi")
 
     async def reveal(self, ids: list[int]) -> None:
         """Comme le site après avoir retourné une carte : permet son annonce dans le fil."""
@@ -186,6 +191,19 @@ class WikiPick:
 
     async def objectif_prendre(self, palier: int) -> dict[str, Any]:
         return await self.call("POST", "/api/objectif/prendre", {"palier": palier})
+
+    async def quetes(self) -> dict[str, Any]:
+        """{"quete": {...}, "quete2": {...}, "bienvenue": [...]}"""
+        return await self.call("GET", "/api/quete")
+
+    async def collection_page(self, vue: str = "doublons", page: int = 0) -> dict[str, Any]:
+        params = {"vue": vue, "q": "", "rar": "", "tag": "", "excl": 0, "page": page}
+        return await self.call("GET", "/api/collection/page", params=params)
+
+    async def pro_marche(self, cid: str, r: str, sh: bool = False, hw: bool = False) -> dict[str, Any]:
+        """Historique des ventes d'une carte (réservé à WIKI-PRO)."""
+        return await self.call("GET", "/api/pro/marche",
+                               params={"cid": cid, "r": r, "sh": int(sh), "hw": int(hw)})
 
     async def saison(self) -> dict[str, Any]:
         return await self.call("GET", "/api/saison", params={"p": 3})

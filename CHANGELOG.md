@@ -1,5 +1,14 @@
 # Historique des versions
 
+## v3.2 — 5 novembre 2026
+
+- **Vérification « Es-tu un robot ? » dans Telegram** : la consigne et les formes en image, un bouton par forme ; le bot transmet la réponse de l'utilisateur et ouvre le paquet (`/defi`).
+- **Heures silencieuses** (23 h → 8 h par défaut) : messages gardés et envoyés groupés au réveil, urgences qui passent quand même, réponses aux commandes jamais retenues.
+- **Quêtes** : progression affichée dans `/statut` et `/quetes`.
+- **`/doublons`** : cartes en double triées par rareté, bouton « Vendre » avec 3 prix conseillés (historique WIKI-PRO, sinon même carte en vente, sinon médiane de la rareté).
+- **Graphique de la semaine** : image le dimanche avec le résumé, `/graphique` à tout moment.
+- Nouvelles dépendances : Pillow et resvg-py (installées automatiquement par les lanceurs et Docker).
+
 ## v3.1 — 3 novembre 2026
 
 - Le cookie renouvelé par Wiki-Pick est suivi et enregistré automatiquement : la session ne « vieillit » plus.

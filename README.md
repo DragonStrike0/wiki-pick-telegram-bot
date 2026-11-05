@@ -9,7 +9,10 @@ Un assistant personnel pour **ton** compte [Wiki-Pick](https://wiki-pick.com), p
 - 🔁 t'alerte quand on te **propose un échange**, avec des boutons Accepter / Refuser ;
 - 🚨 te prévient quand tu es **surenchéri**, quand une **carte de ta liste de souhaits** ou une **rareté** est mise en vente ;
 - 💰 te laisse **consulter le marché, miser et vendre** depuis ton téléphone ;
-- 🌙 t'envoie un **résumé chaque soir** ;
+- 🌙 t'envoie un **résumé chaque soir**, et le **graphique de ta semaine** le dimanche ;
+- 🧩 t'envoie la vérification « Es-tu un robot ? » **dans Telegram** : tu touches la bonne forme, il ouvre le paquet ;
+- 🃏 liste tes **doublons** et t'aide à les vendre avec un **prix conseillé** ;
+- 😴 respecte tes **heures silencieuses** : la nuit, il garde ses messages pour ton réveil ;
 - ⚙️ **tout se règle dans Telegram** avec `/reglages` : des boutons, une explication pour chaque réglage, rien à retoucher sur le serveur.
 
 Chaque personne installe **sa propre copie**, avec **son propre bot Telegram**. Tu ne confies ton compte à personne.
@@ -205,6 +208,7 @@ Pour une valeur précise qui n'est pas proposée en bouton : `/set nom valeur`, 
 | Paquets max par vérification | `max_per_cycle` | 5 | Combien de paquets au plus il ouvre d'un coup. Si tu en as 200 en stock, il les ouvre petit à petit. |
 | Fréquence de vérification | `poll_seconds` | 60 s | Toutes les combien de secondes il regarde si un paquet est arrivé (30 à 3600). Un paquet arrive toutes les 10 min, 60 s suffit. |
 | Pause entre deux paquets | `pack_delay` | 3 s | Attente entre deux ouvertures à la suite, pour ne pas enchaîner trop vite. |
+| Vérification dans Telegram | `defi_telegram` | oui | Quand le site demande « Es-tu un robot ? », le bot t'envoie la consigne et les formes en image, avec un bouton par forme. Tu touches la bonne : il transmet **ta** réponse et ouvre le paquet. Il faut au moins un paquet en réserve. |
 | Relance gratuite automatique | `auto_relance` | oui | Quand un paquet ne contient que des communes, le site offre de relancer une carte : le bot le fait, en relançant de préférence un doublon. |
 
 ### 🔔 Annonces
@@ -218,6 +222,11 @@ Pour une valeur précise qui n'est pas proposée en bouton : `/set nom valeur`, 
 | Rappel de vérification | `defi_reminder_h` | 3 h | Si tu n'as pas fait la vérification « Es-tu un robot ? », le bot te le rappelle toutes les X heures. 0 = un seul message. |
 | Résumé du soir | `summary_enabled` | oui | Un message chaque soir : paquets, plus belles cartes, relances, récompenses, Season Pass, défis, échanges, ventes. `/resume` l'affiche à tout moment. |
 | Heure du résumé | `summary_hour` | 21 h | L'heure d'envoi du résumé (fuseau `TZ` du `.env`, Paris par défaut). |
+| Graphique du dimanche | `weekly_chart` | oui | Le dimanche, avec le résumé, une image de ta semaine : paquets et cartes par jour et par rareté. `/graphique` à tout moment. |
+| Heures silencieuses | `quiet_enabled` | oui | La nuit, le bot garde ses messages et te les envoie regroupés au réveil. Les réponses à tes commandes arrivent toujours tout de suite. |
+| Début du silence | `quiet_start` | 23 h | |
+| Fin du silence | `quiet_end` | 8 h | |
+| Urgences pendant le silence | `quiet_urgent` | oui | Laisse passer une surenchère ou une carte souhaitée sur une enchère qui se termine dans moins d'une heure. |
 
 ### 🏆 Récompenses
 
@@ -275,6 +284,10 @@ Les principales apparaissent dans le menu **/** de Telegram.
 | `/saison` | `/saison`, `/saison 4` | Season Pass : récupérer tous les niveaux atteints, ou un niveau précis |
 | `/wbc` | | Défis WBC : réclame les cartes gagnées, sinon montre ta progression |
 | `/resume` | | Le résumé depuis le dernier résumé du soir |
+| `/quetes` | | Où tu en es dans tes quêtes (aussi affiché par `/statut`) |
+| `/graphique` | | L'image de ta semaine |
+| `/doublons` | | Tes cartes en double ; « Vendre » propose 3 prix, toucher un prix lance l'enchère. Le bot garde toujours un exemplaire et ne touche ni aux cartes verrouillées ni à celles déjà en vente |
+| `/defi` | | Recevoir la vérification « Es-tu un robot ? » dans Telegram |
 | `/objectif` | `/objectif 2` | Réclamer un palier de l'objectif commun |
 | `/debug` | `/debug /api/state` | Données brutes du site, pour le dépannage |
 | `/aide` | | Aide |
@@ -285,7 +298,7 @@ Les principales apparaissent dans le menu **/** de Telegram.
 
 ## 7. Au quotidien
 
-**Quand le bot écrit 🧩 « Vérification humaine demandée »** : ouvre un paquet sur wiki-pick.com, depuis ton téléphone ou ton PC, et réponds au défi. Le bot reprend seul. Garder un ou deux paquets en réserve (`min_reserve`) t'évite d'attendre un nouveau paquet pour le faire.
+**Quand le bot envoie 🧩 « Es-tu un robot ? »** : regarde l'image et touche le numéro de la forme demandée. Le bot transmet ta réponse et reprend. Raté ? Il t'en envoie un autre. Tu peux aussi toujours répondre sur le site. Garder un ou deux paquets en réserve (`min_reserve`) t'évite d'attendre un nouveau paquet pour le faire.
 
 **Quand le bot écrit 🔒 « Session expirée »** : refais l'[étape 4b](#4b-relier-ton-compte-wiki-pick-le-cookie) et renvoie `/cookie …`. Pas besoin de redémarrer.
 
@@ -370,6 +383,6 @@ En mode plusieurs comptes, le `.env` à la racine ne contient plus que `COMPOSE_
 
 **Correctif MTU** (si les bots n'arrivent pas à joindre Telegram) : `echo 1400 > comptes/MTU` puis `./comptes.sh maj`.
 
-**Ressources** : chaque bot utilise environ 40 Mo de mémoire ; un conteneur LXC de 512 Mo suffit pour 3 bots.
+**Ressources** : chaque bot utilise environ 50 Mo de mémoire ; un conteneur LXC de 512 Mo suffit pour 3 bots.
 
 **Échanges entre vos comptes** : faites-les à la main, comme n'importe quel échange. Wiki-Pick peut repérer des comptes reliés (même connexion Internet) ; des échanges déséquilibrés et répétés entre eux pourraient être vus comme du transfert entre comptes multiples.

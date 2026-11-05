@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 from typing import Any
 
 import httpx
@@ -39,6 +40,16 @@ class Telegram:
         if buttons:
             payload["reply_markup"] = {"inline_keyboard": buttons}
         await self._post("sendMessage", **payload)
+
+    async def send_photo(self, chat_id: int, png: bytes, caption: str = "",
+                         buttons: Keyboard | None = None) -> None:
+        data: dict[str, Any] = {"chat_id": str(chat_id), "caption": caption[:1000], "parse_mode": "HTML"}
+        if buttons:
+            data["reply_markup"] = json.dumps({"inline_keyboard": buttons})
+        r = await self._http.post("/sendPhoto", data=data, files={"photo": ("image.png", png, "image/png")})
+        d = r.json()
+        if not d.get("ok"):
+            raise RuntimeError(f"Telegram sendPhoto : {d.get('description', r.status_code)}")
 
     async def edit(self, chat_id: int, message_id: int, text: str, buttons: Keyboard | None = None) -> None:
         try:
