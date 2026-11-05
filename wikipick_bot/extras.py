@@ -137,7 +137,7 @@ class Extras:
             await self.notify(f"❌ {esc(e.message)}")
             await self.send_defi()
             return "Raté, nouvel essai"
-        self.waiting_defi = False
+        self.waiting_defi = self.defi_image_sent = False
         await self.notify(f"✅ Vérification réussie, paquet ouvert ({len(cards)} cartes). "
                           "Je reprends l'ouverture automatique.")
         return "Bravo !"
