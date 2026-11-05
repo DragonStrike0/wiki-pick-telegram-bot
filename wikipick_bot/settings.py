@@ -75,6 +75,10 @@ SPECS: list[Spec] = [
          "Temps d'attente entre deux paquets ouverts à la suite (avec un peu d'aléatoire), "
          "pour ne pas enchaîner les requêtes trop vite.",
          min=1, max=60, presets=(2, 3, 5, 10), unit=" s"),
+    Spec("defi_telegram", "bool", True, "Paquets", "Vérification dans Telegram",
+         "Quand Wiki-Pick demande « Es-tu un robot ? », le bot t'envoie la consigne et les formes en image, "
+         "avec un bouton par forme. Tu touches la bonne : le bot transmet TA réponse et ouvre le paquet.\n"
+         "Désactivé : il faut ouvrir un paquet toi-même sur le site."),
     Spec("auto_relance", "bool", True, "Paquets", "Relance gratuite automatique",
          "Quand un paquet ne contient que des communes, le site offre de relancer UNE carte gratuitement.\n"
          "Le bot le fait pour toi, en relançant de préférence une carte que tu as déjà (un doublon)."),
@@ -104,6 +108,21 @@ SPECS: list[Spec] = [
     Spec("summary_hour", "int", 21, "Annonces", "Heure du résumé",
          "L'heure à laquelle le résumé du soir est envoyé (heure de Paris par défaut, réglable avec TZ dans le .env).",
          min=0, max=23, presets=(18, 20, 21, 22, 23), unit=" h"),
+    Spec("weekly_chart", "bool", True, "Annonces", "Graphique du dimanche",
+         "Chaque dimanche, avec le résumé du soir, une image de ta semaine : paquets et cartes obtenues "
+         "par jour et par rareté. /graphique l'affiche à tout moment."),
+    Spec("quiet_enabled", "bool", True, "Annonces", "Heures silencieuses",
+         "Pendant la nuit, le bot garde ses messages et te les envoie regroupés au réveil.\n"
+         "Les réponses à tes commandes arrivent toujours tout de suite."),
+    Spec("quiet_start", "int", 23, "Annonces", "Début du silence",
+         "L'heure à partir de laquelle le bot se tait.",
+         min=0, max=23, presets=(21, 22, 23, 0, 1), unit=" h"),
+    Spec("quiet_end", "int", 8, "Annonces", "Fin du silence",
+         "L'heure à laquelle le bot t'envoie ce qu'il a gardé pendant la nuit.",
+         min=0, max=23, presets=(6, 7, 8, 9, 10), unit=" h"),
+    Spec("quiet_urgent", "bool", True, "Annonces", "Urgences pendant le silence",
+         "Laisse passer, même la nuit, ce qui ne peut pas attendre : une surenchère ou une carte souhaitée "
+         "sur une enchère qui se termine dans moins d'une heure."),
     # ------------------------------------------------------------------ Récompenses
     Spec("auto_rewards", "bool", True, "Récompenses", "Récompenses automatiques",
          "Récupère tout seul la série de connexion du jour, les quêtes de bienvenue et les "

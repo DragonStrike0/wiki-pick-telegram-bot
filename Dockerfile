@@ -3,8 +3,8 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DATA_DIR=/app/data
 WORKDIR /app
 
-# tzdata : pour que les heures des logs suivent la variable TZ (Europe/Paris par défaut)
-RUN apt-get update && apt-get install -y --no-install-recommends tzdata \
+# tzdata : heures des logs selon TZ (Europe/Paris par défaut) ; fonts-dejavu-core : accents dans les images
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

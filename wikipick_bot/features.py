@@ -81,6 +81,7 @@ class Features:
         return self.mem["day"]
 
     def day_cards(self, cards: list[dict[str, Any]], from_pack: bool = True) -> None:
+        self.history_add(cards, from_pack)
         d = self.day
         if from_pack:
             d["packs"] += 1
@@ -271,11 +272,30 @@ class Features:
             if nt not in wanted:
                 continue
             buttons = None
+            urgent = False
             link = str(n.get("link") or "")
             if link.startswith("auction:") and nt in ("outbid", "wish", "fin"):
                 buttons = [[{"text": "🔨 Voir et miser", "callback_data": f"au:{link[8:]}"}]]
-            await self.notify(f"{NOTIF_ICON.get(nt, '🔔')} {esc(n.get('text', ''))}", buttons)
+                if self.is_quiet() and link[8:].isdigit():
+                    urgent = await self.auction_ends_soon(int(link[8:]))
+            await self.notify(f"{NOTIF_ICON.get(nt, '🔔')} {esc(n.get('text', ''))}", buttons, urgent=urgent)
         self._save_mem()
+
+    @staticmethod
+    def ends_within(ends: Any, seconds: int) -> bool:
+        if not isinstance(ends, (int, float)):
+            return False
+        if ends > 1e11:
+            ends /= 1000
+        return 0 < ends - time.time() <= seconds
+
+    async def auction_ends_soon(self, auction_id: int) -> bool:
+        try:
+            d = await self.wp.raw_get(f"/api/auction?id={auction_id}")
+        except ApiError:
+            return False
+        a = d.get("auction") if isinstance(d.get("auction"), dict) else d
+        return self.ends_within(a.get("endsAt"), 3600)
 
     async def auction_callback(self, auction_id: int) -> None:
         d = await self.wp.raw_get(f"/api/auction?id={auction_id}")
@@ -326,7 +346,7 @@ class Features:
                     f"Vendeur : {esc(a.get('seller', '?'))} <i>#{aid}</i>")
             buttons = [[{"text": f"Miser {int(mn)}", "callback_data": f"bid:{aid}:{int(mn)}"}]] \
                 if isinstance(mn, (int, float)) else None
-            await self.notify(text, buttons)
+            await self.notify(text, buttons, urgent=self.ends_within(a.get("endsAt"), 3600))
         self._save_mem()
 
     # ------------------------------------------------------------------ Season Pass, WBC
@@ -450,6 +470,11 @@ class Features:
         today = now.strftime("%Y-%m-%d")
         if now.hour >= self.s["summary_hour"] and self.mem["summary_sent"] != today:
             await self.notify(self.summary_text())
+            if now.weekday() == 6 and self.s["weekly_chart"]:
+                try:
+                    await self.send_chart()
+                except Exception as e:  # noqa: BLE001
+                    log.warning("Graphique du dimanche : %r", e)
             self.mem["summary_sent"] = today
             self.mem["day"] = fresh_day()
             self._save_mem()
@@ -459,6 +484,7 @@ class Features:
 
     # ------------------------------------------------------------------ boucle de surveillance
     async def watch_once(self) -> None:
+        await self.flush_quiet()
         await self.summary_tick()
         if not (self.owner and self.wp.cookie):
             return

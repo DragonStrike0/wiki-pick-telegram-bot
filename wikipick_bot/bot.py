@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any, Awaitable, Callable
 
 from .config import Config
+from .extras import INTERACTIVE, Extras
 from .features import Features
 from .settings import BY_KEY, SECTION_ICON, SECTIONS, SPECS, Secrets, Settings, fmt
 from .telegram import Keyboard, Telegram, esc
@@ -59,6 +60,12 @@ Les alertes (échange reçu, surenchère, carte souhaitée en vente, raretés au
 /saison — Season Pass : récupérer les niveaux atteints
 /wbc — défis WBC : progression, et réclamation des cartes gagnées
 /resume — le résumé de la journée, à tout moment
+/quetes — où tu en es dans tes quêtes
+/graphique — l'image de ta semaine
+
+<b>🃏 Collection</b>
+/doublons — tes cartes en double, avec un bouton Vendre et un prix conseillé
+/defi — répondre à la vérification « Es-tu un robot ? » depuis Telegram
 
 Raretés : M mythique · L légendaire · UR exceptionnelle · SR épique · R rare · PC inhabituelle · C commune.
 Toute mise ou vente demande une confirmation par bouton."""
@@ -110,7 +117,7 @@ def remaining(ends: Any) -> str:
 Action = Callable[[], Awaitable[str]]
 
 
-class Bot(Features):
+class Bot(Extras, Features):
     def __init__(self, cfg: Config, settings: Settings, store: Secrets, wp: WikiPick, tg: Telegram):
         self.cfg = cfg
         self.s = settings
@@ -164,8 +171,11 @@ class Bot(Features):
             log.warning("Sauvegarde des stats impossible : %s", e)
 
     # ------------------------------------------------------------------ notifications
-    async def notify(self, text: str, buttons: Keyboard | None = None) -> None:
+    async def notify(self, text: str, buttons: Keyboard | None = None, urgent: bool = False) -> None:
         if not self.owner:
+            return
+        if self.should_hold(urgent):  # heures silencieuses : gardé pour le réveil
+            self.hold(text, buttons)
             return
         try:
             await self.tg.send(self.owner, text, buttons)
@@ -179,9 +189,9 @@ class Bot(Features):
             await self.notify(text)
 
     # ------------------------------------------------------------------ paquets
-    async def open_one(self) -> list[dict[str, Any]]:
+    async def open_one(self, proof: dict | None = None) -> list[dict[str, Any]]:
         async with self.lock:
-            cards = await self.wp.open_pack()
+            cards = await (self.wp.open_pack(proof) if proof else self.wp.open_pack())
             cards = await self.maybe_relance(cards)
         self.day_cards(cards)
         self.stats["opened"] += 1
@@ -232,9 +242,18 @@ class Bot(Features):
             # Vérification « Es-tu un robot ? » exigée par le site : c'est à toi de la passer.
             now = time.time()
             remind = self.s["defi_reminder_h"]
-            if not self.waiting_defi or (remind and now - self.defi_last >= remind * 3600):
+            due = not self.waiting_defi or (remind and now - self.defi_last >= remind * 3600)
+            if due and not self.should_hold():  # la nuit, on attend le réveil
                 again = " (rappel)" if self.waiting_defi else ""
                 self.waiting_defi, self.defi_last = True, now
+                if self.s["defi_telegram"] and int(me.get("packs") or 0) > 0:
+                    try:
+                        await self.send_defi(reminder=bool(again))
+                        return
+                    except SessionExpired:
+                        raise
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("Défi non relayé : %r", e)
                 await self.notify(
                     f"🧩 <b>Vérification humaine demandée{again}</b>\n"
                     "Wiki-Pick veut vérifier que tu n'es pas un robot. Ouvre un paquet toi-même sur "
@@ -505,7 +524,7 @@ class Bot(Features):
         if not self.s["auto_open"]:
             etat = "⏸ ouverture auto coupée"
         elif me.get("defi"):
-            etat = "🧩 attend ta vérification sur le site"
+            etat = "🧩 attend ta vérification : /defi"
         else:
             etat = "▶️ actif"
         await self.notify(
@@ -514,8 +533,11 @@ class Bot(Features):
             f"Paquets en réserve : <b>{me.get('packs', '?')}</b> (j'en garde {self.s['min_reserve']})\n"
             f"Annonces : {esc(fmt(BY_KEY['notify_rarities'], self.s['notify_rarities']))}\n"
             f"Récompenses auto : {fmt(BY_KEY['auto_rewards'], self.s['auto_rewards'])}\n"
-            f"Plafond de mise : {esc(fmt(BY_KEY['max_bid'], self.s['max_bid']))}\n\n"
-            "Modifier : /reglages"
+            f"Plafond de mise : {esc(fmt(BY_KEY['max_bid'], self.s['max_bid']))}\n"
+            + (f"🌙 Heures silencieuses : {self.s['quiet_start']} h → {self.s['quiet_end']} h\n"
+               if self.s["quiet_enabled"] else "")
+            + (f"\n{quests}\n" if (quests := await self.quests_text()) else "")
+            + "\nModifier : /reglages"
         )
 
     async def cmd_pause(self, args: list[str], msg: dict) -> None:
@@ -651,6 +673,10 @@ class Bot(Features):
         ("miser", cmd_miser, "Miser : /miser id montant"),
         ("vendre", cmd_vendre, "Vendre : /vendre id_carte prix [durée]"),
         ("echanges", Features.cmd_echanges, "Échanges en attente, avec boutons"),
+        ("doublons", Extras.cmd_doublons, "Tes cartes en double, avec un bouton Vendre"),
+        ("quetes", Extras.cmd_quetes, "Progression de tes quêtes"),
+        ("graphique", Extras.cmd_graphique, "Graphique de ta semaine"),
+        ("defi", Extras.cmd_defi, "Répondre à la vérification « Es-tu un robot ? »"),
         ("recompenses", cmd_recompenses, "Récupérer les récompenses maintenant"),
         ("saison", Features.cmd_saison, "Season Pass : récupérer les niveaux atteints"),
         ("wbc", Features.cmd_wbc, "Défis WBC : progression et réclamation"),
@@ -732,6 +758,24 @@ class Bot(Features):
             await self.tg.answer(cb["id"], await self.settings_callback(data, chat, mid))
             return
         kind, _, rest = data.partition(":")
+        if kind in ("df", "dv", "sv"):
+            toast = ""
+            try:
+                if kind == "df":
+                    toast = await self.defi_callback(rest, chat, mid)
+                elif kind == "dv":
+                    await self.tg.answer(cb["id"], "Je cherche un prix…")
+                    await self.dup_sell_callback(int(rest))
+                    return
+                else:
+                    toast = await self.sell_callback(rest, chat, mid)
+            except SessionExpired:
+                await self.session_expired()
+            except ApiError as e:
+                await self.notify(f"⚠️ Wiki-Pick : {esc(e.message)}")
+                toast = "Échec"
+            await self.tg.answer(cb["id"], toast)
+            return
         if kind == "tr":
             op, _, tid = rest.partition(":")
             await self.tg.clear_buttons(chat, mid)
@@ -776,6 +820,7 @@ class Bot(Features):
             try:
                 for upd in await self.tg.updates(offset):
                     offset = upd["update_id"] + 1
+                    token = INTERACTIVE.set(True)  # une réponse à l'utilisateur n'est jamais retenue
                     try:
                         if "message" in upd:
                             await self.handle_message(upd["message"])
@@ -783,6 +828,8 @@ class Bot(Features):
                             await self.handle_callback(upd["callback_query"])
                     except Exception:  # noqa: BLE001 - un message qui plante ne doit pas bloquer les suivants
                         log.exception("Erreur en traitant un message Telegram")
+                    finally:
+                        INTERACTIVE.reset(token)
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001

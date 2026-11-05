@@ -53,6 +53,8 @@ def build(tmp, env_chat=0, cookie=""):
     d = Path(tmp)
     cfg = Config("x", "ua", "1:t", env_chat, "", d)
     s, st = Settings(d / "settings.json"), Secrets(d / "secrets.json")
+    if not s.is_custom("quiet_enabled"):
+        s.set("quiet_enabled", False)  # tests indépendants de l'heure
     wp, tg = FakeWP(cookie or st.cookie), FakeTG()
     return Bot(cfg, s, st, wp, tg), wp, tg, s, st
 
