@@ -1,7 +1,8 @@
 """Client minimal de l'API JSON de wiki-pick.com (celle que le site utilise lui-même).
 
 Authentification : le cookie de session de TON compte, copié depuis ton navigateur.
-Le bot n'envoie jamais ton mot de passe et ne résout aucune vérification anti-robot.
+Le bot n'envoie jamais ton mot de passe. La vérification anti-robot est transmise telle
+que l'utilisateur la donne, ou résolue localement quand le réglage `defi_auto` est activé.
 """
 
 from __future__ import annotations
