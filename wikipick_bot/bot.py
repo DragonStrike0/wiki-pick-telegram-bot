@@ -127,6 +127,7 @@ class Bot(Extras, Features):
         self.lock = asyncio.Lock()
         self.defi_last: float = 0.0
         self.waiting_defi = False
+        self.defi_image_sent = False
         self.last_rewards: float = 0.0
         self.pending: dict[str, tuple[float, Action]] = {}
         self._alerts: dict[str, float] = {}
@@ -242,18 +243,29 @@ class Bot(Extras, Features):
             # Vérification « Es-tu un robot ? » exigée par le site : c'est à toi de la passer.
             now = time.time()
             remind = self.s["defi_reminder_h"]
+            packs = int(me.get("packs") or 0)
+            if self.s["defi_telegram"]:
+                # On ne répond au défi qu'en ouvrant un paquet : sans paquet, on attend le prochain
+                # (le site pose souvent la question juste avant qu'il arrive) au lieu d'envoyer le
+                # message « ouvre-le toi-même ».
+                if packs == 0:
+                    return
+                due = not self.defi_image_sent or (remind and now - self.defi_last >= remind * 3600)
+                if not due or self.should_hold():  # la nuit, on attend le réveil
+                    return
+                try:
+                    await self.send_defi(reminder=self.defi_image_sent)
+                    self.defi_image_sent = self.waiting_defi = True
+                    self.defi_last = now
+                    return
+                except SessionExpired:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    log.warning("Défi non relayé, message texte à la place : %r", e)
             due = not self.waiting_defi or (remind and now - self.defi_last >= remind * 3600)
             if due and not self.should_hold():  # la nuit, on attend le réveil
                 again = " (rappel)" if self.waiting_defi else ""
                 self.waiting_defi, self.defi_last = True, now
-                if self.s["defi_telegram"] and int(me.get("packs") or 0) > 0:
-                    try:
-                        await self.send_defi(reminder=bool(again))
-                        return
-                    except SessionExpired:
-                        raise
-                    except Exception as e:  # noqa: BLE001
-                        log.warning("Défi non relayé : %r", e)
                 await self.notify(
                     f"🧩 <b>Vérification humaine demandée{again}</b>\n"
                     "Wiki-Pick veut vérifier que tu n'es pas un robot. Ouvre un paquet toi-même sur "
@@ -261,7 +273,7 @@ class Bot(Extras, Features):
                 )
             return
         if self.waiting_defi:
-            self.waiting_defi = False
+            self.waiting_defi = self.defi_image_sent = False
             await self.notify("▶️ Vérification faite, je reprends l'ouverture automatique.")
 
         to_open = min(max(0, int(me.get("packs") or 0) - self.s["min_reserve"]), self.s["max_per_cycle"])

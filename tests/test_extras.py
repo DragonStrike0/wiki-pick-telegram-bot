@@ -155,11 +155,19 @@ async def main():
         await bot.pack_tick()
         assert len(tg.photos) == 3 and "Ouvre un paquet toi-même" in tg.texts()[-1]
         s.set("defi_telegram", True)
-        # sans paquet en réserve, impossible de répondre : message texte
-        wp.me_data.update(packs=0); bot.waiting_defi = False
+        # sans paquet : on attend en silence, puis l'image part dès qu'un paquet arrive (bug du 05/11)
+        wp.me_data.update(packs=0); bot.waiting_defi = bot.defi_image_sent = False
+        n_txt = len(tg.sent)
+        await bot.pack_tick(); await bot.pack_tick()
+        assert len(tg.photos) == 3 and len(tg.sent) == n_txt          # ni image ni message texte
+        wp.me_data.update(packs=1)
         await bot.pack_tick()
-        assert len(tg.photos) == 3
+        assert len(tg.photos) == 4 and bot.defi_image_sent
+        await bot.pack_tick(); assert len(tg.photos) == 4               # pas de doublon
+        # résolu sur le site : message de reprise, et le prochain défi repartira en image
         wp.me_data.update(defi=False, packs=0)
+        await bot.pack_tick()
+        assert "Vérification faite" in tg.texts()[-1] and not bot.defi_image_sent
 
         # --- heures silencieuses
         s.set("quiet_enabled", True); s.set("quiet_start", 23); s.set("quiet_end", 8)
@@ -182,7 +190,7 @@ async def main():
         assert tg.texts()[-1] == "réponse à /statut"                    # une commande répond toujours
         # le défi n'est pas envoyé la nuit
         wp.me_data.update(defi=True, packs=3); bot.waiting_defi = False
-        await bot.pack_tick(); assert len(tg.photos) == 3 and not bot.waiting_defi
+        await bot.pack_tick(); assert len(tg.photos) == 4 and not bot.waiting_defi
         wp.me_data.update(defi=False)
         # la file survit à un redémarrage, puis est envoyée au réveil
         bot2, _, tg2, s2 = build(tmp)

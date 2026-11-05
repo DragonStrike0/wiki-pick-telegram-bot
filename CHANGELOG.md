@@ -1,5 +1,9 @@
 # Historique des versions
 
+## v3.2.1 — 5 novembre 2026
+
+- Vérification dans Telegram : quand le site la demande alors qu'il n'y a aucun paquet en réserve, le bot attend le prochain paquet et envoie alors les formes en image (avant : message « ouvre-le toi-même » et plus d'image ensuite).
+
 ## v3.2 — 5 novembre 2026
 
 - **Vérification « Es-tu un robot ? » dans Telegram** : la consigne et les formes en image, un bouton par forme ; le bot transmet la réponse de l'utilisateur et ouvre le paquet (`/defi`).
