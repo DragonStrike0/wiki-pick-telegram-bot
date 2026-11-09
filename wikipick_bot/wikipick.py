@@ -1,17 +1,23 @@
 """Client minimal de l'API JSON de wiki-pick.com (celle que le site utilise lui-même).
 
 Authentification : le cookie de session de TON compte, copié depuis ton navigateur.
-Le bot n'envoie jamais ton mot de passe et ne résout aucune vérification anti-robot.
+Le bot n'envoie jamais ton mot de passe et ne répond jamais seul à la vérification anti-robot :
+c'est toujours l'utilisateur qui choisit la réponse.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import httpx
 
 # Codes de rareté du site -> libellé. (L'interface affiche « EX » pour UR, « EP » pour SR, « I » pour PC.)
+# SO (Culte) et MU (Musicale) ne sont pas des raretés mais des catégories de cartes (novembre 2026) :
+# une carte garde sa rareté (r) et porte un son (perso.son). On les range ici pour les réglages et filtres.
 RARITY = {
+    "SO": "Culte",
+    "MU": "Musicale",
     "M": "Mythique",
     "L": "Légendaire",
     "UR": "Exceptionnelle",
@@ -20,15 +26,68 @@ RARITY = {
     "PC": "Inhabituelle",
     "C": "Commune",
 }
-ORDER = ["M", "L", "UR", "SR", "R", "PC", "C"]
-ALIASES = {"EX": "UR", "EP": "SR", "I": "PC"}
+ORDER = ["M", "L", "UR", "SR", "R", "PC", "C"]          # les vraies raretés, de la plus rare à la plus commune
+CATS = ["SO", "MU"]                                      # catégories spéciales
+ALL_CODES = CATS + ORDER                                 # ordre d'affichage dans les réglages
+ALIASES = {"EX": "UR", "EP": "SR", "I": "PC", "CULTE": "SO", "MUSICALE": "MU", "SONORE": "SO"}
 TOP = {"M", "L"}
+
+CAT_NAME = {"SOU": "Culte ultra rare", "SO": "Culte", "MU": "Musicale"}
+CAT_EMOJI = {"SOU": "📺✨", "SO": "📺", "MU": "♪"}
+RARITY_EMOJI = {"M": "🌌", "L": "🟡", "UR": "🟣", "SR": "🔵", "R": "🟢", "PC": "⚪", "C": "⚫"}
+_SON = re.compile(r"\.(mp3|m4a|ogg|mp4|webm)(\?.*)?$", re.I)
+_VIDEO = re.compile(r"\.(mp4|webm)(\?.*)?$", re.I)
 
 
 def norm_rarity(code: str) -> str | None:
     code = code.strip().upper()
     code = ALIASES.get(code, code)
     return code if code in RARITY else None
+
+
+def card_cat(c: dict[str, Any]) -> str | None:
+    """« SOU » (Culte ultra rare), « SO » (Culte), « MU » (Musicale) ou None.
+    Même règle que le site : un son vidéo = Culte (ultra rare si chromatique), un son audio = Musicale."""
+    if not isinstance(c, dict):
+        return None
+    if c.get("cat") in CAT_NAME:  # déjà calculé (mémoire du bot)
+        return c["cat"]
+    perso = c.get("perso") if isinstance(c.get("perso"), dict) else {}
+    son = str(perso.get("son") or "")
+    if son and _SON.search(son):
+        if _VIDEO.search(son):
+            return "SOU" if perso.get("chroma") else "SO"
+        return "MU"
+    return None
+
+
+def cat_code(c: dict[str, Any]) -> str | None:
+    """Code utilisé dans les réglages : SOU compte comme SO."""
+    cat = card_cat(c)
+    return "SO" if cat == "SOU" else cat
+
+
+def card_rank(c: dict[str, Any]) -> int:
+    """Pour trier : Culte ultra rare, Culte, Musicale, puis les raretés."""
+    cat = card_cat(c)
+    if cat:
+        return ["SOU", "SO", "MU"].index(cat)
+    return 3 + ORDER.index(c["r"]) if c.get("r") in ORDER else 99
+
+
+def card_kind(c: dict[str, Any]) -> tuple[str, str]:
+    """(emoji, nom affiché) : la catégorie si la carte en a une, sinon la rareté."""
+    cat = card_cat(c)
+    if cat:
+        return CAT_EMOJI[cat], CAT_NAME[cat]
+    r = c.get("r", "?")
+    return RARITY_EMOJI.get(r, "❔"), RARITY.get(r, str(r))
+
+
+def card_matches(c: dict[str, Any], codes) -> bool:
+    """La carte est-elle dans cette sélection de raretés / catégories ?"""
+    codes = set(codes)
+    return c.get("r") in codes or (cat_code(c) in codes)
 
 
 class ApiError(Exception):

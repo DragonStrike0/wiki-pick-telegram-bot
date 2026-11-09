@@ -55,7 +55,7 @@ def load() -> Config:
     )
     return Config(
         base_url=os.environ.get("WIKIPICK_URL", "https://wiki-pick.com").rstrip("/"),
-        user_agent=os.environ.get("USER_AGENT", "wikipick-bot/3.2 (usage personnel)"),
+        user_agent=os.environ.get("USER_AGENT", "wikipick-bot/3.3 (usage personnel)"),
         tg_token=token,
         env_chat_id=chat_id,
         env_cookie=os.environ.get("WIKIPICK_COOKIE", "").strip().strip("'\""),

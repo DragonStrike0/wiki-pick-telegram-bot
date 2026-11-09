@@ -259,6 +259,8 @@ Pour une valeur précise qui n'est pas proposée en bouton : `/set nom valeur`, 
 
 **Codes de rareté** : `M` mythique · `L` légendaire · `UR` exceptionnelle · `SR` épique · `R` rare · `PC` inhabituelle · `C` commune. Le site affiche aussi `EX`, `EP` et `I`, que le bot comprend.
 
+**Cartes sonores** (depuis novembre 2026) : `SO` **Culte** 📺 (une vidéo ; « Culte ultra rare » 📺✨ en chromatique) et `MU` **Musicale** ♪ (un extrait audio). Ce ne sont pas des raretés : la carte garde la sienne (souvent commune). Le bot les reconnaît, les annonce à part, **ne les relance jamais**, et les repère au marché lui-même (`/marche culte`, `/marche musicale`), le site ne sachant pas les filtrer.
+
 ---
 
 ## 6. Toutes les commandes

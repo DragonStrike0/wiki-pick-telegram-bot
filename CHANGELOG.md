@@ -1,5 +1,15 @@
 # Historique des versions
 
+## v3.3 — 9 novembre 2026
+
+Prise en compte des cartes sonores ajoutées au jeu les 7 et 8 novembre.
+
+- **Culte** (📺, une vidéo ; « Culte ultra rare » en chromatique) et **Musicale** (♪, un extrait audio) reconnues partout : annonces dédiées, résumé, `/stats`, graphique, `/doublons`, échanges, marché.
+- **Relance gratuite** : ne relance jamais une carte Culte ou Musicale, même de rareté commune.
+- **Réglages** : « Culte » et « Musicale » ajoutées aux raretés annoncées (cochées par défaut, et ajoutées une fois aux listes déjà personnalisées) et aux alertes de marché.
+- **Marché** : le site ne filtre pas ces cartes ; le bot les repère lui-même (`/marche culte`, `/marche musicale`, alertes).
+- Prix conseillé : pas de médiane de rareté pour une carte sonore (elle ne dit rien de sa valeur).
+
 ## v3.2.1 — 5 novembre 2026
 
 - Vérification dans Telegram : quand le site la demande alors qu'il n'y a aucun paquet en réserve, le bot attend le prochain paquet et envoie alors les formes en image (avant : message « ouvre-le toi-même » et plus d'image ensuite).
