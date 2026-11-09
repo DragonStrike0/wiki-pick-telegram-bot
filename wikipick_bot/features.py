@@ -11,7 +11,8 @@ from datetime import datetime
 from typing import Any
 
 from .telegram import Keyboard, esc
-from .wikipick import ORDER, RARITY, TOP, ApiError, SessionExpired
+from .wikipick import (CATS, ORDER, RARITY, TOP, ApiError, SessionExpired, card_cat, card_kind, card_matches,
+                       card_rank)
 
 log = logging.getLogger("wikipick")
 
@@ -23,14 +24,13 @@ TRADE_STATUS = {"accepted": "✅ acceptée", "declined": "❌ refusée", "cancel
 MAX_SEEN = 600
 
 
-def rank(c: dict[str, Any]) -> int:
-    return ORDER.index(c["r"]) if c.get("r") in ORDER else 99
+rank = card_rank
 
 
 def short_card(c: dict[str, Any]) -> str:
-    r = c.get("r", "?")
-    sh = " ✨" if c.get("sh") else ""
-    return f"{EMOJI.get(r, '❔')} {esc(c.get('n', '?'))} <i>({esc(RARITY.get(r, r))})</i>{sh}"
+    emoji, kind = card_kind(c)
+    sh = " ✨" if c.get("sh") and card_cat(c) != "SOU" else ""
+    return f"{emoji} {esc(c.get('n', '?'))} <i>({esc(kind)})</i>{sh}"
 
 
 def remaining(ends: Any) -> str:
@@ -47,7 +47,7 @@ def remaining(ends: Any) -> str:
 
 
 def fresh_day() -> dict[str, Any]:
-    return {"since": datetime.now().strftime("%d/%m à %Hh%M"), "packs": 0, "cards": 0, "rar": {}, "shiny": 0,
+    return {"since": datetime.now().strftime("%d/%m à %Hh%M"), "packs": 0, "cards": 0, "rar": {}, "shiny": 0, "cats": {},
             "best": [], "relances": 0, "rewards": [], "saison": [], "wbc": [], "trades": [], "market": []}
 
 
@@ -91,8 +91,11 @@ class Features:
             d["rar"][r] = d["rar"].get(r, 0) + 1
             if c.get("sh"):
                 d["shiny"] += 1
-        best = d["best"] + [{"n": c.get("n"), "r": c.get("r"), "sh": bool(c.get("sh"))}
-                            for c in cards if c.get("r") in TOP or c.get("r") == "UR" or c.get("sh")]
+            if card_cat(c):
+                d.setdefault("cats", {})
+                d["cats"][card_cat(c)] = d["cats"].get(card_cat(c), 0) + 1
+        best = d["best"] + [{"n": c.get("n"), "r": c.get("r"), "sh": bool(c.get("sh")), "cat": card_cat(c)}
+                            for c in cards if c.get("r") in TOP or c.get("r") == "UR" or c.get("sh") or card_cat(c)]
         best.sort(key=lambda c: (rank(c), not c["sh"]))
         d["best"] = best[:6]
         self._save_mem()
@@ -108,7 +111,8 @@ class Features:
             return cards
         if not all(c.get("r") == "C" and not c.get("hw") for c in cards):
             return cards
-        valid = [c for c in cards if (c.get("id") or 0) > 0]
+        # Jamais une carte Culte ou Musicale : elle peut être de rareté commune, mais elle est précieuse.
+        valid = [c for c in cards if (c.get("id") or 0) > 0 and not card_cat(c)]
         target = next((c for c in valid if c.get("isNew") is False), None) or (valid[0] if valid else None)
         if not target:
             return cards
@@ -316,7 +320,9 @@ class Features:
             return
         cids = await self.wp.wishlist_cids() if wish else set()
         auctions: dict[Any, dict] = {}
-        searches = ([rar] if rar else []) + ([None] if cids else [])
+        real = [r for r in rar if r not in CATS]          # le site ne filtre que les vraies raretés
+        unfiltered = bool(cids) or any(r in CATS for r in rar)
+        searches = ([real] if real else []) + ([None] if unfiltered else [])
         for filt in searches:
             for page in range(3):
                 items = await self.wp.auctions(scope="live", rarities=filt, page=page)
@@ -334,8 +340,8 @@ class Features:
             price = a.get("price") or 0
             if cids and str(card.get("cid")) in cids:
                 reason = "⭐ <b>Carte de ta liste de souhaits aux enchères</b>"
-            elif card.get("r") in rar and (cap == 0 or price <= cap):
-                reason = f"🚨 <b>{esc(RARITY.get(card.get('r'), '?'))} aux enchères</b>"
+            elif card_matches(card, rar) and (cap == 0 or price <= cap):
+                reason = f"🚨 <b>{esc(card_kind(card)[1])} aux enchères</b>"
             else:
                 continue
             seen.add(aid)
@@ -378,7 +384,7 @@ class Features:
             line = f"🎟 Season Pass niveau {n} récupéré ({esc(x.get('genre', 'récompense'))})"
             if cards:
                 self.day_cards(cards, from_pack=False)
-                top = [c for c in cards if c.get("r") in self.s["notify_rarities"] or c.get("sh")]
+                top = [c for c in cards if card_matches(c, self.s["notify_rarities"]) or c.get("sh")]
                 if top:
                     line += " :\n" + "\n".join("  • " + short_card(c) for c in sorted(top, key=rank))
             got.append(line)
@@ -446,7 +452,9 @@ class Features:
     # ------------------------------------------------------------------ résumé du soir
     def summary_text(self) -> str:
         d = self.day
-        rar = " · ".join(f"{EMOJI[r]} {d['rar'][r]}" for r in ORDER if d["rar"].get(r))
+        cats = d.get("cats") or {}
+        rar = " · ".join([f"{e} {cats[k]}" for k, e in (("SOU", "📺✨"), ("SO", "📺"), ("MU", "♪")) if cats.get(k)]
+                         + [f"{EMOJI[r]} {d['rar'][r]}" for r in ORDER if d["rar"].get(r)])
         out = [f"🌙 <b>Résumé depuis le {esc(d['since'])}</b>", "",
                f"📦 {d['packs']} paquet(s) · {d['cards']} carte(s)" + (f" · ✨ {d['shiny']} chromatique(s)" if d["shiny"] else "")]
         if rar:

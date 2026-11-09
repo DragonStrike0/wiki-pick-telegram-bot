@@ -119,7 +119,10 @@ def render_week(history: dict[str, dict[str, Any]], end: date | None = None) -> 
     f_title, f_axis, f_small = _font(28), _font(18), _font(16)
     d.text((left, 24), _t("Ta semaine sur Wiki-Pick"), fill=(255, 255, 255), font=f_title)
     packs_total = sum(r.get("packs", 0) for r in rows)
-    d.text((left, 58), _t(f"{packs_total} paquets · {sum(totals)} cartes"), fill=(170, 176, 190), font=f_small)
+    sons = {k: sum((r.get("cats") or {}).get(k, 0) for r in rows) for k in ("SOU", "SO", "MU")}
+    extra = "".join(f" · {n} {lbl}" for k, lbl in (("SOU", "culte ultra rare"), ("SO", "culte"), ("MU", "musicale"))
+                    if (n := sons[k]))
+    d.text((left, 58), _t(f"{packs_total} paquets · {sum(totals)} cartes{extra}"), fill=(170, 176, 190), font=f_small)
 
     plot_w, plot_h = W - left - right, H - top_m - bottom
     base_y = top_m + plot_h
