@@ -16,7 +16,8 @@ from .extras import INTERACTIVE, Extras
 from .features import Features
 from .settings import BY_KEY, SECTION_ICON, SECTIONS, SPECS, Secrets, Settings, fmt
 from .telegram import Keyboard, Telegram, esc
-from .wikipick import ORDER, RARITY, TOP, ApiError, SessionExpired, WikiPick, norm_rarity
+from .wikipick import (ALL_CODES, CATS, ORDER, RARITY, TOP, ApiError, SessionExpired, WikiPick, card_cat,
+                       card_kind, card_matches, card_rank, cat_code, norm_rarity)
 
 log = logging.getLogger("wikipick")
 
@@ -74,9 +75,10 @@ Toute mise ou vente demande une confirmation par bouton."""
 
 # --------------------------------------------------------------------------- helpers
 def card_label(c: dict[str, Any]) -> str:
-    r = c.get("r", "?")
-    shiny = " ✨chromatique" if c.get("sh") else ""
-    return f"{EMOJI.get(r, '❔')} <b>{esc(RARITY.get(r, r))}</b>{shiny} — {esc(c.get('n', '?'))} <i>(id {c.get('id', '?')})</i>"
+    emoji, kind = card_kind(c)
+    shiny = " ✨chromatique" if c.get("sh") and card_cat(c) != "SOU" else ""
+    base = f" ({esc(RARITY.get(c.get('r'), c.get('r')))})" if card_cat(c) and c.get("r") in RARITY else ""
+    return f"{emoji} <b>{esc(kind)}</b>{base}{shiny} — {esc(c.get('n', '?'))} <i>(id {c.get('id', '?')})</i>"
 
 
 def _first(*vals: Any) -> Any:
@@ -164,7 +166,8 @@ class Bot(Extras, Features):
                 return d
         except (OSError, ValueError):
             pass
-        return {"since": datetime.now().strftime("%d/%m/%Y"), "opened": 0, "cards": 0, "rarities": {}, "shiny": 0}
+        return {"since": datetime.now().strftime("%d/%m/%Y"), "opened": 0, "cards": 0, "rarities": {}, "shiny": 0,
+                "cats": {}}
 
     def _save_stats(self) -> None:
         try:
@@ -202,6 +205,9 @@ class Bot(Extras, Features):
         for c in cards:
             r = c.get("r", "?")
             self.stats["rarities"][r] = self.stats["rarities"].get(r, 0) + 1
+            if card_cat(c):
+                cats = self.stats.setdefault("cats", {})
+                cats[card_cat(c)] = cats.get(card_cat(c), 0) + 1
             if c.get("sh"):
                 self.stats["shiny"] += 1
         self._save_stats()
@@ -216,12 +222,16 @@ class Bot(Extras, Features):
                 except ApiError as e:
                     log.info("reveler ignoré : %s", e.message)
 
-        rarities = set(self.s["notify_rarities"])
-        notable = [c for c in cards if c.get("r") in rarities or (c.get("sh") and self.s["notify_shiny"])]
-        key = lambda c: ORDER.index(c["r"]) if c.get("r") in ORDER else 99  # noqa: E731
+        notable = [c for c in cards if card_matches(c, self.s["notify_rarities"])
+                   or (c.get("sh") and self.s["notify_shiny"])]
+        key = card_rank
         if notable:
             lines = "\n".join(card_label(c) for c in sorted(notable, key=key))
-            await self.notify(f"🎴 <b>Belle prise !</b>\n{lines}")
+            cats = {card_cat(c) for c in notable}
+            head = ("🚨📺✨ <b>CULTE ULTRA RARE !</b>" if "SOU" in cats else
+                    "📺 <b>Carte Culte !</b>" if "SO" in cats else
+                    "♪ <b>Carte Musicale !</b>" if "MU" in cats else "🎴 <b>Belle prise !</b>")
+            await self.notify(f"{head}\n{lines}")
         elif self.s["pack_summary"] and cards:
             lines = "\n".join(card_label(c) for c in sorted(cards, key=key))
             await self.notify(f"📦 Paquet ouvert :\n{lines}")
@@ -482,7 +492,7 @@ class Bot(Extras, Features):
             if spec.kind == "int":
                 text += f"\n\nAutre valeur ({spec.min} à {spec.max}) : envoie <code>/set {key} 42</code>"
         elif spec.kind in ("rarities", "multi"):
-            opts = [(r, RARITY[r]) for r in ORDER] if spec.kind == "rarities" else list(spec.options)
+            opts = [(r, RARITY[r]) for r in ALL_CODES] if spec.kind == "rarities" else list(spec.options)
             btns = [{"text": ("✅ " if c in cur else "▫️ ") + label, "callback_data": f"s:t:{key}:{c}"} for c, label in opts]
             rows += [btns[i:i + 2] for i in range(0, len(btns), 2)]
         rows.append([{"text": "↩️ Valeur par défaut", "callback_data": f"s:r:{key}"},
@@ -629,6 +639,11 @@ class Bot(Extras, Features):
         total = s["cards"] or 1
         lines = [f"{EMOJI[r]} {RARITY[r]} : {s['rarities'].get(r, 0)} ({s['rarities'].get(r, 0) * 100 / total:.1f} %)"
                  for r in ORDER if s["rarities"].get(r)]
+        cats = s.get("cats") or {}
+        special = [f"{e} {n} : {cats[k]}" for k, e, n in (("SOU", "📺✨", "Culte ultra rare"), ("SO", "📺", "Culte"),
+                                                          ("MU", "♪", "Musicale")) if cats.get(k)]
+        if special:
+            lines = special + lines
         await self.notify(
             f"📊 <b>Stats depuis le {esc(s['since'])}</b>\n"
             f"Paquets : {s['opened']} · cartes : {s['cards']} · chromatiques : {s['shiny']}\n\n"
@@ -636,7 +651,20 @@ class Bot(Extras, Features):
         )
 
     async def _list_auctions(self, scope: str, rarities: list[str] | None, title: str, bid_buttons: bool) -> None:
-        items = await self.wp.auctions(scope=scope, rarities=rarities)
+        cats = [r for r in (rarities or []) if r in CATS]
+        real = [r for r in (rarities or []) if r not in CATS]
+        if cats:
+            # le site ne filtre pas Culte / Musicale : on regarde les enchères et on trie nous-mêmes
+            pool: dict = {}
+            for filt in ([real] if real else []) + [None]:
+                for page in range(3):
+                    got = await self.wp.auctions(scope=scope, rarities=filt, page=page)
+                    pool.update({a.get("id"): a for a in got})
+                    if not got:
+                        break
+            items = [a for a in pool.values() if card_matches(a.get("card") or {}, rarities)]
+        else:
+            items = await self.wp.auctions(scope=scope, rarities=rarities)
         if not items:
             await self.notify(f"{title} : aucune enchère.")
             return
@@ -644,7 +672,7 @@ class Bot(Extras, Features):
         for a in items[:10]:
             v = auction_view(a)
             lead = " 👑" if v["leading"] else ""
-            lines.append(f"{EMOJI.get(v['r'], '•')} <b>{esc(v['name'])}</b> — {v['price']} W "
+            lines.append(f"{card_kind(a.get('card') or {'r': v['r']})[0]} <b>{esc(v['name'])}</b> — {v['price']} W "
                          f"(mise min {v['min']}) · {remaining(v['ends'])}{lead} <i>#{v['id']}</i>")
             if bid_buttons and v["id"] is not None and isinstance(v["min"], (int, float)) and len(buttons) < 5:
                 buttons.append([{"text": f"Miser {int(v['min'])} · {str(v['name'])[:22]}",
@@ -891,6 +919,21 @@ class Bot(Extras, Features):
                 log.warning("Boucle Telegram : %r", e)
                 await asyncio.sleep(5)
 
+    async def migrate_v33(self) -> None:
+        """Une seule fois : les cartes Culte et Musicale (nov. 2026) rejoignent les annonces, même pour qui
+        avait personnalisé la liste avant qu'elles existent."""
+        if self.mem.get("v33_sons"):
+            return
+        self.mem["v33_sons"] = True
+        self._save_mem()
+        if self.s.is_custom("notify_rarities"):
+            self.s.set("notify_rarities", list(set(self.s["notify_rarities"]) | {"SO", "MU"}))
+        await self.notify("🆕 <b>Nouveau sur Wiki-Pick : les cartes sonores</b>\n"
+                          "📺 <b>Culte</b> (avec leur vidéo, 1 chance sur 400 par paquet, 1 sur 600 en ultra rare) "
+                          "et ♪ <b>Musicale</b> (avec leur extrait, 1 sur 400).\n"
+                          "Je les reconnais, je te les annonce, je ne les relance jamais, et tu peux les "
+                          "surveiller au marché : /reglages → 🚨 Alertes. Pour les chercher : /marche culte")
+
     # ------------------------------------------------------------------ run
     async def run(self) -> None:
         try:
@@ -899,4 +942,5 @@ class Bot(Extras, Features):
             log.warning("Menu des commandes non installé : %r", e)
         if self.owner:
             await self.notify("🤖 Bot Wiki-Pick démarré. /statut pour vérifier, /reglages pour régler.")
+            await self.migrate_v33()
         await asyncio.gather(self.telegram_loop(), self.pack_loop(), self.rewards_loop(), self.watch_loop())

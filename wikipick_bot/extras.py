@@ -13,7 +13,7 @@ from typing import Any
 
 from . import images
 from .telegram import Keyboard, esc
-from .wikipick import ORDER, RARITY, ApiError, SessionExpired
+from .wikipick import RARITY, ApiError, SessionExpired, card_cat, card_kind, card_rank
 
 log = logging.getLogger("wikipick")
 
@@ -24,8 +24,7 @@ EMOJI = {"M": "🌌", "L": "🟡", "UR": "🟣", "SR": "🔵", "R": "🟢", "PC"
 MAX_HELD = 60
 
 
-def rank(c: dict[str, Any]) -> int:
-    return ORDER.index(c["r"]) if c.get("r") in ORDER else 99
+rank = card_rank
 
 
 def nice_price(p: float) -> int:
@@ -231,7 +230,9 @@ class Extras:
         for g in groups[:30]:
             c = g["card"]
             sh = " ✨" if c.get("sh") else ""
-            lines.append(f"{EMOJI.get(c.get('r'), '•')} {esc(c.get('n', '?'))}{sh} ×{g['count']}"
+            emoji, kind = card_kind(c)
+            special = f" <i>({esc(kind)})</i>" if card_cat(c) else ""
+            lines.append(f"{emoji} {esc(c.get('n', '?'))}{special}{sh} ×{g['count']}"
                          + ("" if g["free"] else " <i>(verrouillées ou déjà en vente)</i>"))
             if g["free"] and len(buttons) < 8:
                 kid = g["free"][-1]
@@ -259,7 +260,7 @@ class Extras:
         if same:
             p = min(a["price"] for a in same)
             return nice_price(p * 0.95), f"juste sous la même carte en vente en ce moment ({p} Wikiki)"
-        if r:
+        if r and not card_cat(card):  # le prix d'une rareté ne dit rien d'une Culte / Musicale
             prices = [a["price"] for a in await self.wp.auctions(scope="live", rarities=[r])
                       if not a.get("lot") and a.get("price")]
             if len(prices) >= 3:
@@ -274,7 +275,8 @@ class Extras:
             return
         price, why = await self.suggest_price(card)
         dur = self.s["sale_duration"]
-        name = f"{EMOJI.get(card.get('r'), '')} <b>{esc(card.get('n', '?'))}</b> ({esc(RARITY.get(card.get('r'), '?'))})"
+        emoji, kind = card_kind(card)
+        name = f"{emoji} <b>{esc(card.get('n', '?'))}</b> ({esc(kind)})"
         if not price:
             await self.notify(f"{name}\nPas assez de ventes pour proposer un prix.\n"
                               f"Choisis-le toi-même : <code>/vendre {kid} PRIX {dur}</code>")
@@ -304,6 +306,9 @@ class Extras:
         for c in cards:
             r = c.get("r", "?")
             e["rar"][r] = e["rar"].get(r, 0) + 1
+            if card_cat(c):
+                e.setdefault("cats", {})
+                e["cats"][card_cat(c)] = e["cats"].get(card_cat(c), 0) + 1
         for k in sorted(h)[:-40]:
             del h[k]
 
