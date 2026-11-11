@@ -10,6 +10,7 @@ import time
 from datetime import datetime
 from typing import Any, Awaitable, Callable
 
+from . import defi
 from .config import Config
 from .extras import INTERACTIVE, Extras
 from .features import Features
@@ -130,6 +131,7 @@ class Bot(Extras, Features):
         self.defi_last: float = 0.0
         self.waiting_defi = False
         self.defi_image_sent = False
+        self.defi_auto_failed = False  # une seule tentative automatique par vérification
         self.last_rewards: float = 0.0
         self.pending: dict[str, tuple[float, Action]] = {}
         self._alerts: dict[str, float] = {}
@@ -235,6 +237,38 @@ class Bot(Extras, Features):
             await self.notify(f"📦 Paquet ouvert :\n{lines}")
         return cards
 
+    async def auto_defi(self) -> tuple[bool, dict[str, Any] | None]:
+        """Répond au défi « Es-tu un robot ? » sans passer par Telegram.
+
+        Renvoie (résolu, défi). « résolu » vaut vrai quand la vérification est franchie et le
+        paquet ouvert. Sinon le défi déjà téléchargé est rendu à l'appelant, pour qu'il n'ait
+        pas à le redemander avant de l'afficher. Un refus du site n'est jamais rejoué tout
+        seul : insister sur un captcha est le meilleur moyen de se faire remarquer.
+        """
+        try:
+            d = await self.wp.defi()
+        except SessionExpired:
+            raise
+        except ApiError as e:
+            log.info("Défi illisible (%s) : vérification manuelle.", e.message)
+            return False, None
+        index, why = defi.solve(d)
+        log.info("Défi : %s -> %s", defi.describe(d), why)
+        if index is None:
+            return False, d
+        try:
+            cards = await self.open_one(proof={"defi": d.get("id"), "rep": index})
+        except SessionExpired:
+            raise
+        except ApiError as e:
+            log.warning("Défi résolu (%s) mais refusé par le site : %s", why, e.message)
+            self.defi_auto_failed = True
+            return False, d
+        self.waiting_defi = self.defi_image_sent = False
+        await self.notify(f"🧩 Défi « Es-tu un robot ? » résolu tout seul ({esc(why)}), "
+                          f"paquet ouvert ({len(cards)} cartes).")
+        return True, None
+
     async def _pause_between(self) -> None:
         d = self.s["pack_delay"]
         await asyncio.sleep(random.uniform(d * 0.7, d * 1.5))
@@ -254,6 +288,13 @@ class Bot(Extras, Features):
             now = time.time()
             remind = self.s["defi_reminder_h"]
             packs = int(me.get("packs") or 0)
+            # Réglage « Résolution automatique » : le bot répond lui-même quand il est sûr.
+            # Une seule tentative par vérification : si le site refuse, on rend la main pour de bon.
+            prefetched = None
+            if self.s["defi_auto"] and not self.defi_auto_failed and packs:
+                solved, prefetched = await self.auto_defi()
+                if solved:
+                    return
             if self.s["defi_telegram"]:
                 # On ne répond au défi qu'en ouvrant un paquet : sans paquet, on attend le prochain
                 # (le site pose souvent la question juste avant qu'il arrive) au lieu d'envoyer le
@@ -264,7 +305,7 @@ class Bot(Extras, Features):
                 if not due or self.should_hold():  # la nuit, on attend le réveil
                     return
                 try:
-                    await self.send_defi(reminder=self.defi_image_sent)
+                    await self.send_defi(reminder=self.defi_image_sent, d=prefetched)
                     self.defi_image_sent = self.waiting_defi = True
                     self.defi_last = now
                     return
@@ -285,6 +326,7 @@ class Bot(Extras, Features):
         if self.waiting_defi:
             self.waiting_defi = self.defi_image_sent = False
             await self.notify("▶️ Vérification faite, je reprends l'ouverture automatique.")
+        self.defi_auto_failed = False  # vérification franchie : la suivante retentera toute seule
 
         to_open = min(max(0, int(me.get("packs") or 0) - self.s["min_reserve"]), self.s["max_per_cycle"])
         for i in range(to_open):
@@ -546,7 +588,7 @@ class Bot(Extras, Features):
         if not self.s["auto_open"]:
             etat = "⏸ ouverture auto coupée"
         elif me.get("defi"):
-            etat = "🧩 attend ta vérification : /defi"
+            etat = "🧩 attend ta vérification : /defi" if not self.s["defi_auto"] else "🧩 vérification en cours"
         else:
             etat = "▶️ actif"
         await self.notify(
@@ -556,6 +598,7 @@ class Bot(Extras, Features):
             f"Annonces : {esc(fmt(BY_KEY['notify_rarities'], self.s['notify_rarities']))}\n"
             f"Récompenses auto : {fmt(BY_KEY['auto_rewards'], self.s['auto_rewards'])}\n"
             f"Plafond de mise : {esc(fmt(BY_KEY['max_bid'], self.s['max_bid']))}\n"
+            f"Défi anti-robot : {'🤖 résolu par le bot' if self.s['defi_auto'] else '🧩 dans Telegram'}\n"
             + (f"🌙 Heures silencieuses : {self.s['quiet_start']} h → {self.s['quiet_end']} h\n"
                if self.s["quiet_enabled"] else "")
             + (f"\n{quests}\n" if (quests := await self.quests_text()) else "")

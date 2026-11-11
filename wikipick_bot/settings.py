@@ -79,6 +79,13 @@ SPECS: list[Spec] = [
          "Quand Wiki-Pick demande « Es-tu un robot ? », le bot t'envoie la consigne et les formes en image, "
          "avec un bouton par forme. Tu touches la bonne : le bot transmet TA réponse et ouvre le paquet.\n"
          "Désactivé : il faut ouvrir un paquet toi-même sur le site."),
+    Spec("defi_auto", "bool", False, "Paquets", "Résolution automatique du défi",
+         "Quand Wiki-Pick demande « Es-tu un robot ? », le bot lit la consigne et les six formes, "
+         "trouve la bonne et ouvre le paquet tout seul.\n"
+         "Il compare les silhouettes et laisse tomber s'il a un doute : dans ce cas tu reçois la "
+         "vérification dans Telegram comme d'habitude.\n"
+         "Le site demande cette vérification pour s'assurer qu'un humain est là ; l'activer "
+         "revient à t'en dispenser. À toi de voir.", env="DEFI_AUTO"),
     Spec("auto_relance", "bool", True, "Paquets", "Relance gratuite automatique",
          "Quand un paquet ne contient que des communes, le site offre de relancer UNE carte gratuitement.\n"
          "Le bot le fait pour toi, en relançant de préférence une carte que tu as déjà (un doublon)."),

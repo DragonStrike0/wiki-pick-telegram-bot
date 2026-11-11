@@ -10,7 +10,7 @@ Un assistant personnel pour **ton** compte [Wiki-Pick](https://wiki-pick.com), p
 - 🚨 te prévient quand tu es **surenchéri**, quand une **carte de ta liste de souhaits** ou une **rareté** est mise en vente ;
 - 💰 te laisse **consulter le marché, miser et vendre** depuis ton téléphone ;
 - 🌙 t'envoie un **résumé chaque soir**, et le **graphique de ta semaine** le dimanche ;
-- 🧩 t'envoie la vérification « Es-tu un robot ? » **dans Telegram** : tu touches la bonne forme, il ouvre le paquet ;
+- 🧩 t'envoie la vérification « Es-tu un robot ? » **dans Telegram** : tu touches la bonne forme, il ouvre le paquet — ou la résout seul si tu actives `defi_auto` ;
 - 🃏 liste tes **doublons** et t'aide à les vendre avec un **prix conseillé** ;
 - 😴 respecte tes **heures silencieuses** : la nuit, il garde ses messages pour ton réveil ;
 - ⚙️ **tout se règle dans Telegram** avec `/reglages` : des boutons, une explication pour chaque réglage, rien à retoucher sur le serveur.
@@ -36,7 +36,7 @@ Chaque personne installe **sa propre copie**, avec **son propre bot Telegram**. 
 
 ## 1. À lire avant de commencer
 
-- **La vérification « Es-tu un robot ? »** : environ toutes les 3 heures, Wiki-Pick demande de prouver qu'un humain est là avant d'ouvrir un paquet. Le bot **ne la contourne pas**. Il se met en pause, te prévient sur Telegram, et reprend tout seul dès que tu as ouvert **un** paquet toi-même sur le site. Compte donc quelques ouvertures manuelles par jour.
+- **La vérification « Es-tu un robot ? »** : environ toutes les 3 heures, Wiki-Pick demande de prouver qu'un humain est là avant d'ouvrir un paquet. Par défaut le bot se met en pause, te prévient sur Telegram et reprend dès que tu as ouvert **un** paquet toi-même sur le site. Le réglage **Résolution automatique du défi** (`defi_auto`, désactivé par défaut) change cela : le bot lit la consigne, compare les six formes à son vocabulaire et répond seul quand il est sûr à 90 %. Le site demande cette vérification précisément pour s'assurer qu'un humain est présent ; l'activer revient à t'en dispenser, et une telle automatisation est plus susceptible d'être contraire à ses conditions d'utilisation. Voir [§5](#5-les-réglages-expliqués).
 - **Règles du site** : un bot n'est pas forcément autorisé par les conditions d'utilisation de Wiki-Pick. Lis-les. Tu utilises ce bot sous ta propre responsabilité, et un compte peut être sanctionné.
 - **API non officielle** : le bot utilise les mêmes requêtes que le site lui-même. Si Wiki-Pick change son fonctionnement, certaines fonctions peuvent cesser de marcher jusqu'à une mise à jour du bot.
 - **Ce que le bot ne fait jamais** : recycler ou supprimer une carte, acheter quoi que ce soit avec de l'argent réel, miser ou vendre sans ta confirmation.
@@ -209,6 +209,7 @@ Pour une valeur précise qui n'est pas proposée en bouton : `/set nom valeur`, 
 | Fréquence de vérification | `poll_seconds` | 60 s | Toutes les combien de secondes il regarde si un paquet est arrivé (30 à 3600). Un paquet arrive toutes les 10 min, 60 s suffit. |
 | Pause entre deux paquets | `pack_delay` | 3 s | Attente entre deux ouvertures à la suite, pour ne pas enchaîner trop vite. |
 | Vérification dans Telegram | `defi_telegram` | oui | Quand le site demande « Es-tu un robot ? », le bot t'envoie la consigne et les formes en image, avec un bouton par forme. Tu touches la bonne : il transmet **ta** réponse et ouvre le paquet. Il faut au moins un paquet en réserve. |
+| Résolution automatique du défi | `defi_auto` | non | Le bot répond lui-même à la vérification : il lit la consigne, compare les six formes aux dix silhouettes qu'utilise le site et transmet la réponse quand le recouvrement dépasse 90 % et devance nettement les autres. En cas de doute il s'abstient et retombe sur la ligne du dessus. Une seule tentative par vérification : si le site refuse, le bot ne réessaie pas seul. |
 | Relance gratuite automatique | `auto_relance` | oui | Quand un paquet ne contient que des communes, le site offre de relancer une carte : le bot le fait, en relançant de préférence un doublon. |
 
 ### 🔔 Annonces
@@ -301,6 +302,8 @@ Les principales apparaissent dans le menu **/** de Telegram.
 ## 7. Au quotidien
 
 **Quand le bot envoie 🧩 « Es-tu un robot ? »** : regarde l'image et touche le numéro de la forme demandée. Le bot transmet ta réponse et reprend. Raté ? Il t'en envoie un autre. Tu peux aussi toujours répondre sur le site. Garder un ou deux paquets en réserve (`min_reserve`) t'évite d'attendre un nouveau paquet pour le faire.
+
+**Avec `defi_auto` activé**, ce message ne devrait plus arriver : le bot résout la vérification seul et t'annonce le paquet ouvert (ou, en cas de doute, laisse la main et t'envoie l'image comme ci-dessus). Le journal `docker compose logs` montre la ligne `Défi : Clique sur la clé · 6 formes -> cle reconnu (0.99, écart 0.51)` : le score de reconnaissance et l'écart avec le deuxième candidat sont le meilleur moyen de vérifier qu'il ne devine pas. Un refus du site est journalisé en clair et n'entraîne aucune nouvelle tentative.
 
 **Quand le bot écrit 🔒 « Session expirée »** : refais l'[étape 4b](#4b-relier-ton-compte-wiki-pick-le-cookie) et renvoie `/cookie …`. Pas besoin de redémarrer.
 
