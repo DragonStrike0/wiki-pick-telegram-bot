@@ -1,6 +1,14 @@
 # Historique des versions
 
-## v3.3 — 5 novembre 2026
+## v3.3 — 9 novembre 2026
+
+Prise en compte des cartes sonores ajoutées au jeu les 7 et 8 novembre.
+
+- **Culte** (📺, une vidéo ; « Culte ultra rare » en chromatique) et **Musicale** (♪, un extrait audio) reconnues partout : annonces dédiées, résumé, `/stats`, graphique, `/doublons`, échanges, marché.
+- **Relance gratuite** : ne relance jamais une carte Culte ou Musicale, même de rareté commune.
+- **Réglages** : « Culte » et « Musicale » ajoutées aux raretés annoncées (cochées par défaut, et ajoutées une fois aux listes déjà personnalisées) et aux alertes de marché.
+- **Marché** : le site ne filtre pas ces cartes ; le bot les repère lui-même (`/marche culte`, `/marche musicale`, alertes).
+- Prix conseillé : pas de médiane de rareté pour une carte sonore (elle ne dit rien de sa valeur).
 
 - **Résolution automatique du défi « Es-tu un robot ? »** (`defi_auto`, désactivé par défaut) : le bot lit la consigne en français, rend les six pictogrammes SVG, annule la rotation du site et compare chaque silhouette aux dix formes de son vocabulaire. Il répond seul si le recouvrement dépasse 90 % et devance le deuxième candidat de 0.15. En cas de doute il s'abstient et la vérification part dans Telegram comme avant.
 - Mesuré sur 60 défis réels : 60/60 de bonnes réponses, marge minimale 0.21, 97 ms de calcul une fois les modèles en cache. Une forme absente du vocabulaire du site plafonne à 0.86 de recouvrement, d'où le seuil de 0.90.

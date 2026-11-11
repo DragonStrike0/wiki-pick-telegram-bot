@@ -103,7 +103,7 @@ async def main():
         assert "Paquets" in tg.edits[-1][0] and any("s:s:auto_open" == r[0]["callback_data"] for r in tg.edits[-1][1])
         await bot.handle_callback(cb("s:s:notify_rarities"))
         await bot.handle_callback(cb("s:t:notify_rarities:UR"))
-        assert s["notify_rarities"] == ("M", "L") and tg.answers[-1] == "Enregistré"
+        assert s["notify_rarities"] == ("SO", "MU", "M", "L") and tg.answers[-1] == "Enregistré"
         await bot.handle_callback(cb("s:v:min_reserve:5")); assert s["min_reserve"] == 5
         await bot.handle_callback(cb("s:r:min_reserve")); assert s["min_reserve"] == 1
         await bot.handle_callback(cb("s:v:poll_seconds:5"))   # hors limites
@@ -119,7 +119,7 @@ async def main():
 
         # --- persistance : un nouveau bot relit tout
         bot2, wp2, tg2, s2, st2 = build(tmp)
-        assert s2["notify_rarities"] == ("M", "L") and s2["max_bid"] == 500
+        assert s2["notify_rarities"] == ("SO", "MU", "M", "L") and s2["max_bid"] == 500
         assert bot2.owner == 555 and wp2.cookie == "ww_app=a; ww_s=b" and bot2.pair_code == ""
 
         # --- pause persistante

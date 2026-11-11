@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .wikipick import ORDER, RARITY, norm_rarity
+from .wikipick import ALL_CODES, RARITY, norm_rarity
 
 log = logging.getLogger("wikipick")
 
@@ -90,8 +90,10 @@ SPECS: list[Spec] = [
          "Quand un paquet ne contient que des communes, le site offre de relancer UNE carte gratuitement.\n"
          "Le bot le fait pour toi, en relançant de préférence une carte que tu as déjà (un doublon)."),
     # ------------------------------------------------------------------ Annonces
-    Spec("notify_rarities", "rarities", ("M", "L", "UR"), "Annonces", "Raretés annoncées",
+    Spec("notify_rarities", "rarities", ("SO", "MU", "M", "L", "UR"), "Annonces", "Raretés annoncées",
          "Tu reçois un message pour chaque carte de ces raretés.\n"
+         "Culte (📺, avec sa vidéo) et Musicale (♪, avec son extrait) sont les cartes sonores : "
+         "1 chance sur 400 par paquet, 1 sur 600 pour une Culte ultra rare.\n"
          "Touche une rareté pour l'ajouter ou la retirer.",
          env="NOTIFY_RARITIES"),
     Spec("notify_shiny", "bool", True, "Annonces", "Annoncer les chromatiques",
@@ -172,6 +174,7 @@ SPECS: list[Spec] = [
          options=NOTIF_TYPES),
     Spec("market_alert_rarities", "rarities", ("M",), "Alertes", "Alerte marché : raretés",
          "Le bot surveille le marché et te prévient quand une carte de ces raretés est mise aux enchères.\n"
+         "Culte et Musicale : le site ne sait pas les filtrer, le bot les repère lui-même dans les enchères.\n"
          "Aucune rareté cochée = alerte désactivée.",
          env="MARKET_ALERT_RARITIES"),
     Spec("market_alert_max", "int", 0, "Alertes", "Alerte marché : prix max",
@@ -219,7 +222,7 @@ def parse(spec: Spec, raw: Any) -> Any:
             if not code:
                 raise ValueError(f"rareté inconnue « {item} » (choix : M L UR SR R PC C)")
             out.add(code)
-        return tuple(r for r in ORDER if r in out)
+        return tuple(r for r in ALL_CODES if r in out)
     if spec.kind == "multi":
         items = raw if isinstance(raw, (list, tuple)) else str(raw).replace(",", " ").split()
         codes = [c for c, _ in spec.options]
